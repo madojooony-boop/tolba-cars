@@ -37,23 +37,37 @@ const say=t=>$('msg').textContent=t;
 const fail=e=>say('حصلت مشكلة: '+(e.code||e.message));
 // field: [key,label,type,options]
 const S={
+accounts:{name:'💰 حسابات السواقين',noAdd:true,fields:[]},
 drivers:{name:'ملفات السواقين',noAdd:true,fields:[['name','الاسم'],['phone','الموبايل']],photos:{face:'صورة السائق',license:'رخصة القيادة'}},
 cars:{name:'ملفات العربيات',fields:[['plate','رقم العربية'],['kind','نوع العربية'],['model','الموديل'],['driverId','السواق الحالي','ref','drivers'],['licenseEnd','انتهاء الرخصة','date']],photos:{car:'صورة العربية',license:'رخصة العربية'}},
 logs:{name:'الكيلومترات والصيانة',fields:[['carId','العربية','ref','cars'],['kind','نوع التسجيل','list',{km:'قراءة عداد',service:'صيانة'}],['date','التاريخ','date'],['km','قراءة العداد (كم)','number'],['note','تفاصيل الصيانة'],['cost','التكلفة','number']]},
-orders:{name:'تعديل الأوردرات',noAdd:true,fields:[['driverId','السواق','ref','drivers'],['type','نوع المشوار','list',{full:'رايح جاي',go:'ذهاب فقط',back:'عودة فقط'}],['guest','الضيف'],['channel','القناة'],['phone','الفون'],['address','العنوان أو اللوكيشن'],['date','التاريخ','date'],['time','الساعة','time'],['price','حساب السواق','number']]},
+orders:{name:'تعديل الأوردرات',noAdd:true,fields:[['driverId','السواق','ref','drivers'],['carId','العربية','ref','cars'],['type','نوع المشوار','list',{full:'رايح جاي',go:'ذهاب فقط',back:'عودة فقط'}],['guest','الضيف'],['channel','القناة'],['phone','الفون'],['address','العنوان أو اللوكيشن'],['date','التاريخ','date'],['time','الساعة','time'],['price','حساب السواق','number']]},
 payments:{name:'الدفعات والسلف',fields:[['driverId','السواق','ref','drivers'],['amount','المبلغ','number']]}};
 const data={};
-let cur='drivers',edit=null;
+let cur='accounts',edit=null;
 const options=f=>f[2]=='list'?Object.entries(f[3]):(data[f[3]]||[]).map(d=>[d.id,d.name||d.plate]);
 const show=(f,v)=>f[2]=='ref'||f[2]=='list'?options(f).find(o=>o[0]==v)?.[1]||'':v??'';
 
 const thumbs={};
+let month=new Date().toISOString().slice(0,7);
+function accounts(){
+  const extra=o=>o.waitStart&&o.waitEnd?Math.max(0,Math.floor((o.waitEnd.toMillis()-o.waitStart.toMillis())/36e5)-2)*50:0;
+  const done=o=>o.st>=(o.type=='go'||o.type=='back'?3:5);
+  const total=a=>a.reduce((s,o)=>s+(o.price||0)+extra(o),0);
+  $('list').innerHTML=`<label>الشهر<input type="month" id="month" value="${month}"></label>`+(data.drivers||[]).map(d=>{
+    const all=(data.orders||[]).filter(o=>o.driverId==d.id&&done(o)),m=all.filter(o=>(o.date||'').startsWith(month));
+    const pays=(data.payments||[]).filter(p=>p.driverId==d.id),paid=pays.reduce((s,p)=>s+(p.amount||0),0);
+    return `<div class="item"><b>${esc(d.name)}</b><dl><dt>مشاوير الشهر</dt><dd>${m.length}</dd><dt>حساب الشهر</dt><dd>${total(m)} ج</dd><dt>إجمالي الشغل</dt><dd>${total(all)} ج</dd><dt>إجمالي المدفوع</dt><dd>${paid} ج</dd><dt>المتبقي له</dt><dd>${total(all)-paid} ج</dd></dl><details><summary>تفاصيل مشاوير الشهر</summary>${m.map(o=>`<p>#${o.no||''} · ${esc(o.date)} · ${esc(o.guest)} · ${total([o])} ج</p>`).join('')||'<p>مفيش</p>'}</details></div>`;
+  }).join('');
+  $('month').onchange=e=>{month=e.target.value;accounts()};
+}
 function list(){
+  if(cur=='accounts')return accounts();
   const s=S[cur],key=s.photos&&Object.keys(s.photos)[0];
   $('list').innerHTML=(data[cur]||[]).map(r=>{
     const vals=s.fields.map(f=>[f[1],show(f,r[f[0]])]).filter(x=>x[1]);
     const title=r.no?'أوردر #'+r.no:vals[0]?.[1]||'بدون اسم';
-    return `<div class="item"><div class="head">${key?`<img class="av" data-av="${r.id}_${key}" alt="">`:''}<b>${esc(title)}</b></div><dl>${vals.slice(r.no?0:1).map(x=>`<dt>${x[0]}</dt><dd>${esc(x[1])}</dd>`).join('')}</dl><div class="btns"><button data-edit="${r.id}">✏️ فتح الملف</button><button data-del="${r.id}">🗑️ مسح</button></div></div>`;
+    return `<div class="item"><div class="head">${key?`<img class="av" data-av="${r.id}_${key}" alt="">`:''}<b>${esc(title)}</b></div><dl>${vals.slice(r.no?0:1).map(x=>`<dt>${x[0]}</dt><dd>${esc(x[1])}</dd>`).join('')}</dl>${cur=='cars'&&r.approved===false?`<p>⏳ طلب من سواق</p><button data-ok="${r.id}">✅ موافقة</button>`:''}<div class="btns"><button data-edit="${r.id}">✏️ فتح الملف</button><button data-del="${r.id}">🗑️ مسح</button></div></div>`;
   }).join('')||'<p>مفيش بيانات لسه</p>';
   for(const img of $('list').querySelectorAll('[data-av]')){
     const id=img.dataset.av;
@@ -97,7 +111,8 @@ $('form').onchange=async e=>{
   try{say('جاري رفع الصورة…');const url=await shrink(file);delete thumbs[id+'_'+k];$('i_'+k).src=url;await F.setDoc(F.doc(db,'photos',id+'_'+k),{data:url});say('')}catch(err){fail(err)}
 };
 $('list').onclick=e=>{
-  const {edit:id,del}=e.target.dataset;
+  const {edit:id,del,ok}=e.target.dataset;
+  if(ok)F.updateDoc(F.doc(db,'cars',ok),{approved:true}).catch(fail);
   if(id){form(data[cur].find(r=>r.id==id));scrollTo(0,0)}
   if(del&&confirm('متأكد إنك عايز تمسح؟')){
     F.deleteDoc(F.doc(db,cur,del)).catch(fail);
@@ -114,7 +129,7 @@ A.onAuthStateChanged(auth,async u=>{
     $('sec').innerHTML=Object.entries(S).map(([k,s])=>`<option value="${k}">${s.name}</option>`).join('');
   $('sec').insertAdjacentHTML('afterend','<div class="tabs" id="tabs">'+Object.entries(S).map(([k,s])=>`<button data-tab="${k}" aria-pressed="${k==cur}">${s.name}</button>`).join('')+'</div>');
   $('tabs').onclick=e=>{const k=e.target.dataset.tab;if(!k)return;cur=k;for(const b of $('tabs').children)b.setAttribute('aria-pressed',b.dataset.tab==k);say('');form();list()};
-  for(const c in S)F.onSnapshot(F.collection(db,c),s=>{data[c]=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.date||'').localeCompare(a.date||''));if(c==cur)list();if(!edit&&!$('form').contains(document.activeElement))form()},fail);
+  for(const c in S)if(c!='accounts')F.onSnapshot(F.collection(db,c),s=>{data[c]=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.date||'').localeCompare(a.date||''));if(c==cur||cur=='accounts')list();if(!edit&&!$('form').contains(document.activeElement))form()},fail);
 });
 </script>
 </body>

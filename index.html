@@ -84,6 +84,9 @@ const whatsapp=o=>{
 const OWNER_TOPIC='tolba-owner-7475a2e16e20020e76920c55';
 const push=(topic,text)=>fetch('https://ntfy.sh/'+topic+'?click='+encodeURIComponent('https://madojooony-boop.github.io/tolba-cars/'),{method:'POST',body:text}).catch(()=>{});
 
+let cars=[],myCar='';
+const carName=id=>{const c=cars.find(c=>c.id==id);return c?[c.kind,c.model,c.plate].filter(Boolean).join(' · '):''};
+
 function login(){
   $('app').innerHTML=`<input id="u" placeholder="رقم الموبايل (أو إيميل المدير)" autocapitalize="off"><input id="pw" type="password" placeholder="كلمة السر"><button class="go" id="in">دخول</button>`;
   $('in').onclick=()=>{say('');A.signInWithEmailAndPassword(auth,toEmail(val('u')),$('pw').value).catch(fail)};
@@ -91,14 +94,18 @@ function login(){
 
 function card(o){
   const name=drivers.find(d=>d.id==o.driverId)?.name||'';
-  return `<div class="item"><b>أوردر ${o.no?'#'+o.no:''} · ${flow(o).name}</b><br><b>${flow(o).states[o.st]} · ${o.price+extra(o)} ج</b><br>${owner?'السواق: '+esc(name)+'<br>':''}الضيف: ${esc(o.guest)}<br>القناة: ${esc(o.channel)}<br>الفون: <a href="tel:${esc(o.phone)}">${esc(o.phone)}</a><br>العنوان: ${esc(place(o.address).text)}<br><a href="${esc(place(o.address).url)}" target="_blank" rel="noopener">📍 افتح اللوكيشن</a><br>الميعاد: ${esc(o.date)} ${esc(o.time)}${extra(o)?'<br>منها زيادة انتظار: '+extra(o)+' ج':''}
+  return `<div class="item"><b>أوردر ${o.no?'#'+o.no:''} · ${flow(o).name}</b><br><b>${flow(o).states[o.st]} · ${o.price+extra(o)} ج</b><br>${owner?'السواق: '+esc(name)+'<br>':''}الضيف: ${esc(o.guest)}<br>القناة: ${esc(o.channel)}${carName(o.carId)?'<br>العربية: '+esc(carName(o.carId)):''}<br>الفون: <a href="tel:${esc(o.phone)}">${esc(o.phone)}</a><br>العنوان: ${esc(place(o.address).text)}<br><a href="${esc(place(o.address).url)}" target="_blank" rel="noopener">📍 افتح اللوكيشن</a><br>الميعاد: ${esc(o.date)} ${esc(o.time)}${extra(o)?'<br>منها زيادة انتظار: '+extra(o)+' ج':''}
   ${owner&&o.st==0?whatsapp(o):''}
   ${!owner&&!done(o)?`<button class="go" data-next="${o.id}">${flow(o).steps[o.st]}</button>`:''}${owner&&o.st==0?`<button data-del="${o.id}">إلغاء المشوار</button>`:''}</div>`;
 }
 
 function draw(){
   $('list').innerHTML=[...orders].sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time)).map(card).join('')||'مفيش مشاوير لسه';
-  if(!owner){$('mine').textContent='ليك '+due(uid)+' ج';return}
+  if(!owner){
+    $('car').innerHTML='<option value="">اختار عربيتك</option>'+cars.filter(c=>c.approved!==false).map(c=>`<option value="${c.id}">${esc(carName(c.id))}</option>`).join('');
+    $('car').value=myCar;
+    $('pending').textContent=cars.filter(c=>c.by==uid&&c.approved===false).map(c=>'⏳ مستنية موافقة المدير: '+carName(c.id)).join(' ، ');
+    $('mine').textContent='ليك '+due(uid)+' ج';return}
   const keep=$('driver').value;
   $('driver').innerHTML='<option value="">اختار السواق</option>'+drivers.map(d=>`<option value="${d.id}">${esc(d.name)}</option>`).join('');
   $('driver').value=keep;
@@ -111,7 +118,7 @@ function watch(ref,set){
 
 function home(){
   $('app').innerHTML=(owner?`
-  <p><a href="files.html">📁 الإدارة: الملفات والتعديل</a></p>
+  <p><a href="files.html">📁 الإدارة: الملفات والحسابات</a></p>
   <h2>ابعت مشوار</h2><select id="driver"></select><select id="type" aria-label="نوع المشوار"><option value="full">رايح جاي</option><option value="go">ذهاب فقط</option><option value="back">عودة فقط</option></select>
   <input id="guest" placeholder="اسم الضيف"><input id="channel" placeholder="اسم القناة"><input id="phone" type="tel" placeholder="فون الضيف"><input id="address" placeholder="العنوان أو لينك اللوكيشن">
   <input id="date" type="date" aria-label="التاريخ"><input id="time" type="time" aria-label="الساعة"><input id="price" type="number" value="675" aria-label="حساب السواق">
@@ -119,7 +126,8 @@ function home(){
   <h2>حساب السواقين</h2><div id="bal"></div>
   <input id="amount" type="number" placeholder="دفعة أو سلفة للسواق المختار فوق"><button id="pay">سجّل الدفعة</button>
   <h2>ضيف سواق</h2><input id="dname" placeholder="اسم السواق"><input id="dphone" type="tel" placeholder="موبايله"><input id="dpass" placeholder="كلمة سر (6 على الأقل)"><button id="add">ضيف السواق</button>`
-  :`<h2 id="mine"></h2>`)+`<h2>المشاوير</h2><div id="list"></div><button id="bell">🔔 فعّل التنبيهات</button><div class="item">قناة التنبيهات (ntfy):<br><b dir="ltr" style="overflow-wrap:anywhere">${owner?OWNER_TOPIC:'tolba-d-'+uid}</b><button id="copy">انسخ اسم القناة</button></div><button id="out">خروج</button>`;
+  :`<h2 id="mine"></h2><h2>عربيتي</h2><select id="car" aria-label="العربية"></select><p id="pending"></p>
+  <details class="item"><summary>➕ عربيتي مش في القايمة</summary><input id="cplate" placeholder="رقم العربية"><input id="ckind" placeholder="نوع العربية"><input id="cmodel" placeholder="الموديل"><button id="addcar">ابعت للمدير</button></details>`)+`<h2>المشاوير</h2><div id="list"></div><button id="bell">🔔 فعّل التنبيهات</button><div class="item">قناة التنبيهات (ntfy):<br><b dir="ltr" style="overflow-wrap:anywhere">${owner?OWNER_TOPIC:'tolba-d-'+uid}</b><button id="copy">انسخ اسم القناة</button></div><button id="out">خروج</button>`;
 
   $('bell').onclick=async()=>{ring=new AudioContext();if(window.Notification)await Notification.requestPermission();notify('التنبيهات اشتغلت')};
   $('copy').onclick=()=>navigator.clipboard.writeText(owner?OWNER_TOPIC:'tolba-d-'+uid).then(()=>say('اتنسخ'));
@@ -130,6 +138,10 @@ function home(){
     if(next){
       e.target.disabled=true;
       const st=orders.find(o=>o.id==next).st+1,change={st};
+      if(st==1){
+        if(!cars.some(c=>c.id==myCar&&c.approved!==false)){e.target.disabled=false;say('اختار العربية الأول');return scrollTo(0,0)}
+        change.carId=myCar;say('');
+      }
       if(st==3&&flow(orders.find(o=>o.id==next))==TYPES.full)change.waitStart=F.serverTimestamp();
       if(st==4)change.waitEnd=F.serverTimestamp();
       F.updateDoc(F.doc(db,'orders',next),change).catch(fail);
@@ -139,7 +151,17 @@ function home(){
   const mine=c=>owner?F.collection(db,c):F.query(F.collection(db,c),F.where('driverId','==',uid));
   watch(mine('orders'),x=>{alerts(x);orders=x});
   watch(mine('payments'),x=>pays=x);
-  if(!owner)return;
+  watch(F.collection(db,'cars'),x=>cars=x);
+  if(!owner){
+    $('car').onchange=()=>{myCar=val('car')};
+    $('addcar').onclick=()=>{
+      const c={plate:val('cplate'),kind:val('ckind'),model:val('cmodel'),approved:false,by:uid};
+      if(!c.plate||!c.kind)return say('اكتب رقم العربية ونوعها');
+      F.addDoc(F.collection(db,'cars'),c).then(()=>{say('اتبعتت للمدير');push(OWNER_TOPIC,'فيه عربية جديدة مستنية موافقتك')}).catch(fail);
+      ['cplate','ckind','cmodel'].forEach(k=>$(k).value='');
+    };
+    return;
+  }
   watch(F.collection(db,'drivers'),x=>drivers=x);
 
   $('type').onchange=()=>$('price').value=val('type')=='full'?675:'';
@@ -169,7 +191,7 @@ function home(){
 }
 
 A.onAuthStateChanged(auth,async user=>{
-  stops.forEach(s=>s());stops=[];seen=null;orders=[];pays=[];drivers=[];say('');
+  stops.forEach(s=>s());stops=[];seen=null;cars=[];myCar='';orders=[];pays=[];drivers=[];say('');
   if(!user)return login();
   uid=user.uid;
   try{owner=(await F.getDoc(F.doc(db,'admins',uid))).exists()}catch(e){return fail(e)}
