@@ -44,10 +44,16 @@ const say=t=>$('msg').textContent=t;
 const fail=e=>say('حصلت مشكلة: '+(e.code||e.message));
 const states=['مستني السواق','رايح للضيف','رايح القناة','منتظر الضيف','راجع بالضيف','خلص'];
 const steps=['ابدأ المشوار','الضيف ركب','وصلنا القناة','الضيف خرج، راجعين','وصّلت الضيف البيت'];
+const TYPES={full:{name:'رايح جاي',steps,states},
+go:{name:'ذهاب فقط',steps:['ابدأ المشوار','الضيف ركب','وصّلت الضيف القناة'],states:['مستني السواق','رايح للضيف','رايح القناة','خلص']},
+back:{name:'عودة فقط',steps:['ابدأ المشوار','الضيف ركب','وصّلت الضيف البيت'],states:['مستني السواق','رايح للضيف','راجع بالضيف','خلص']}};
+const flow=o=>TYPES[o.type]||TYPES.full;
+const done=o=>o.st>=flow(o).steps.length;
+const place=a=>{const url=String(a||'').match(/https?:\/\/\S+/)?.[0];return {text:String(a||'').replace(url||'','').trim(),url:url||'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(a||'')}};
 const extra=o=>o.waitStart&&o.waitEnd?Math.max(0,Math.floor((o.waitEnd.toMillis()-o.waitStart.toMillis())/36e5)-2)*50:0;
 
 let orders=[],pays=[],drivers=[],owner=false,uid,stops=[];
-const due=id=>orders.filter(o=>o.driverId==id&&o.st==5).reduce((s,o)=>s+o.price+extra(o),0)-pays.filter(p=>p.driverId==id).reduce((s,p)=>s+p.amount,0);
+const due=id=>orders.filter(o=>o.driverId==id&&done(o)).reduce((s,o)=>s+o.price+extra(o),0)-pays.filter(p=>p.driverId==id).reduce((s,p)=>s+p.amount,0);
 
 function login(){
   $('app').innerHTML=`<input id="u" placeholder="رقم الموبايل (أو إيميل المدير)" autocapitalize="off"><input id="pw" type="password" placeholder="كلمة السر"><button class="go" id="in">دخول</button>`;
@@ -56,8 +62,8 @@ function login(){
 
 function card(o){
   const name=drivers.find(d=>d.id==o.driverId)?.name||'';
-  return `<div class="item"><b>${states[o.st]} · ${o.price+extra(o)} ج</b><br>${owner?'السواق: '+esc(name)+'<br>':''}الضيف: ${esc(o.guest)}<br>القناة: ${esc(o.channel)}<br>الفون: <a href="tel:${esc(o.phone)}">${esc(o.phone)}</a><br>العنوان: ${esc(o.address)}<br>الميعاد: ${esc(o.date)} ${esc(o.time)}${extra(o)?'<br>منها زيادة انتظار: '+extra(o)+' ج':''}
-  ${!owner&&o.st<5?`<button class="go" data-next="${o.id}">${steps[o.st]}</button>`:''}${owner&&o.st==0?`<button data-del="${o.id}">إلغاء المشوار</button>`:''}</div>`;
+  return `<div class="item"><b>أوردر ${o.no?'#'+o.no:''} · ${flow(o).name}</b><br><b>${flow(o).states[o.st]} · ${o.price+extra(o)} ج</b><br>${owner?'السواق: '+esc(name)+'<br>':''}الضيف: ${esc(o.guest)}<br>القناة: ${esc(o.channel)}<br>الفون: <a href="tel:${esc(o.phone)}">${esc(o.phone)}</a><br>العنوان: ${esc(place(o.address).text)}<br><a href="${esc(place(o.address).url)}" target="_blank" rel="noopener">📍 افتح اللوكيشن</a><br>الميعاد: ${esc(o.date)} ${esc(o.time)}${extra(o)?'<br>منها زيادة انتظار: '+extra(o)+' ج':''}
+  ${!owner&&!done(o)?`<button class="go" data-next="${o.id}">${flow(o).steps[o.st]}</button>`:''}${owner&&o.st==0?`<button data-del="${o.id}">إلغاء المشوار</button>`:''}</div>`;
 }
 
 function draw(){
@@ -75,8 +81,8 @@ function watch(ref,set){
 
 function home(){
   $('app').innerHTML=(owner?`
-  <h2>ابعت مشوار</h2><select id="driver"></select>
-  <input id="guest" placeholder="اسم الضيف"><input id="channel" placeholder="اسم القناة"><input id="phone" type="tel" placeholder="فون الضيف"><input id="address" placeholder="العنوان">
+  <h2>ابعت مشوار</h2><select id="driver"></select><select id="type" aria-label="نوع المشوار"><option value="full">رايح جاي</option><option value="go">ذهاب فقط</option><option value="back">عودة فقط</option></select>
+  <input id="guest" placeholder="اسم الضيف"><input id="channel" placeholder="اسم القناة"><input id="phone" type="tel" placeholder="فون الضيف"><input id="address" placeholder="العنوان أو لينك اللوكيشن">
   <input id="date" type="date" aria-label="التاريخ"><input id="time" type="time" aria-label="الساعة"><input id="price" type="number" value="675" aria-label="حساب السواق">
   <button class="go" id="send">ابعت المشوار</button>
   <h2>حساب السواقين</h2><div id="bal"></div>
@@ -91,7 +97,7 @@ function home(){
     if(next){
       e.target.disabled=true;
       const st=orders.find(o=>o.id==next).st+1,change={st};
-      if(st==3)change.waitStart=F.serverTimestamp();
+      if(st==3&&flow(orders.find(o=>o.id==next))==TYPES.full)change.waitStart=F.serverTimestamp();
       if(st==4)change.waitEnd=F.serverTimestamp();
       F.updateDoc(F.doc(db,'orders',next),change).catch(fail);
     }
@@ -102,8 +108,9 @@ function home(){
   if(!owner)return;
   watch(F.collection(db,'drivers'),x=>drivers=x);
 
+  $('type').onchange=()=>$('price').value=val('type')=='full'?675:'';
   $('send').onclick=()=>{
-    const o={driverId:val('driver'),st:0,price:+val('price')};
+    const o={driverId:val('driver'),st:0,price:+val('price'),type:val('type'),no:Math.max(0,...orders.map(o=>o.no||0))+1};
     ['guest','channel','phone','address','date','time'].forEach(k=>o[k]=val(k));
     if(!o.driverId||!o.guest||!o.address||!o.date||!o.time||!(o.price>0))return say('اختار السواق واكتب الضيف والعنوان والميعاد والحساب');
     say('');F.addDoc(F.collection(db,'orders'),o).catch(fail);
