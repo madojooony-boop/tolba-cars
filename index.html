@@ -81,6 +81,9 @@ const whatsapp=o=>{
   return `<a href="https://wa.me/${num}?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">📲 نبّه السواق على واتساب</a>`;
 };
 
+const OWNER_TOPIC='tolba-owner-7475a2e16e20020e76920c55';
+const push=(topic,text)=>fetch('https://ntfy.sh/'+topic+'?click='+encodeURIComponent('https://madojooony-boop.github.io/tolba-cars/'),{method:'POST',body:text}).catch(()=>{});
+
 function login(){
   $('app').innerHTML=`<input id="u" placeholder="رقم الموبايل (أو إيميل المدير)" autocapitalize="off"><input id="pw" type="password" placeholder="كلمة السر"><button class="go" id="in">دخول</button>`;
   $('in').onclick=()=>{say('');A.signInWithEmailAndPassword(auth,toEmail(val('u')),$('pw').value).catch(fail)};
@@ -116,9 +119,10 @@ function home(){
   <h2>حساب السواقين</h2><div id="bal"></div>
   <input id="amount" type="number" placeholder="دفعة أو سلفة للسواق المختار فوق"><button id="pay">سجّل الدفعة</button>
   <h2>ضيف سواق</h2><input id="dname" placeholder="اسم السواق"><input id="dphone" type="tel" placeholder="موبايله"><input id="dpass" placeholder="كلمة سر (6 على الأقل)"><button id="add">ضيف السواق</button>`
-  :`<h2 id="mine"></h2>`)+`<h2>المشاوير</h2><div id="list"></div><button id="bell">🔔 فعّل التنبيهات</button><button id="out">خروج</button>`;
+  :`<h2 id="mine"></h2>`)+`<h2>المشاوير</h2><div id="list"></div><button id="bell">🔔 فعّل التنبيهات</button><div class="item">قناة التنبيهات (ntfy):<br><b dir="ltr" style="overflow-wrap:anywhere">${owner?OWNER_TOPIC:'tolba-d-'+uid}</b><button id="copy">انسخ اسم القناة</button></div><button id="out">خروج</button>`;
 
   $('bell').onclick=async()=>{ring=new AudioContext();if(window.Notification)await Notification.requestPermission();notify('التنبيهات اشتغلت')};
+  $('copy').onclick=()=>navigator.clipboard.writeText(owner?OWNER_TOPIC:'tolba-d-'+uid).then(()=>say('اتنسخ'));
   $('out').onclick=()=>A.signOut(auth);
   $('list').onclick=e=>{
     const {next,del}=e.target.dataset;
@@ -129,6 +133,7 @@ function home(){
       if(st==3&&flow(orders.find(o=>o.id==next))==TYPES.full)change.waitStart=F.serverTimestamp();
       if(st==4)change.waitEnd=F.serverTimestamp();
       F.updateDoc(F.doc(db,'orders',next),change).catch(fail);
+      const n=orders.find(o=>o.id==next);push(OWNER_TOPIC,'أوردر #'+(n.no||'')+': '+flow(n).states[st]);
     }
   };
   const mine=c=>owner?F.collection(db,c):F.query(F.collection(db,c),F.where('driverId','==',uid));
@@ -142,7 +147,7 @@ function home(){
     const o={driverId:val('driver'),st:0,price:+val('price'),type:val('type'),no:Math.max(0,...orders.map(o=>o.no||0))+1};
     ['guest','channel','phone','address','date','time'].forEach(k=>o[k]=val(k));
     if(!o.driverId||!o.guest||!o.address||!o.date||!o.time||!(o.price>0))return say('اختار السواق واكتب الضيف والعنوان والميعاد والحساب');
-    say('');F.addDoc(F.collection(db,'orders'),o).catch(fail);
+    say('');F.addDoc(F.collection(db,'orders'),o).catch(fail);push('tolba-d-'+o.driverId,'مشوار جديد #'+o.no+' يوم '+o.date+' الساعة '+o.time);
     ['guest','channel','phone','address'].forEach(k=>$(k).value='');
   };
   $('pay').onclick=()=>{
