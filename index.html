@@ -87,6 +87,23 @@ const push=(topic,text)=>fetch('https://ntfy.sh/'+topic+'?click='+encodeURICompo
 let cars=[],myCar='';
 const carName=id=>{const c=cars.find(c=>c.id==id);return c?[c.kind,c.model,c.plate].filter(Boolean).join(' · '):''};
 
+let geo=null,last=0,activeNo=0;
+function track(list){
+  if(owner)return;
+  const o=list.find(o=>o.st>0&&!done(o)),ref=F.doc(db,'locations',uid);
+  activeNo=o?.no||0;
+  if(o&&geo===null){
+    navigator.wakeLock?.request('screen').catch(()=>{});
+    geo=navigator.geolocation.watchPosition(p=>{
+      if(Date.now()-last<20000)return;
+      last=Date.now();
+      F.setDoc(ref,{lat:p.coords.latitude,lng:p.coords.longitude,no:activeNo,at:F.serverTimestamp()}).catch(fail);
+    },()=>say('شغّل اللوكيشن ووافق عليه عشان المشوار يظهر للمدير'),{enableHighAccuracy:true});
+  }
+  if(!o&&geo!==null){stopTrack();F.deleteDoc(ref).catch(()=>{})}
+}
+function stopTrack(){if(geo!==null)navigator.geolocation.clearWatch(geo);geo=null;last=0}
+
 function login(){
   $('app').innerHTML=`<input id="u" placeholder="رقم الموبايل (أو إيميل المدير)" autocapitalize="off"><input id="pw" type="password" placeholder="كلمة السر"><button class="go" id="in">دخول</button>`;
   $('in').onclick=()=>{say('');A.signInWithEmailAndPassword(auth,toEmail(val('u')),$('pw').value).catch(fail)};
@@ -118,7 +135,7 @@ function watch(ref,set){
 
 function home(){
   $('app').innerHTML=(owner?`
-  <p><a href="files.html">📁 الإدارة: الملفات والحسابات</a></p>
+  <p><a href="files.html">📁 الإدارة: الملفات والحسابات</a></p><p><a href="map.html">🗺️ خريطة السواقين</a></p>
   <h2>ابعت مشوار</h2><select id="driver"></select><select id="type" aria-label="نوع المشوار"><option value="full">رايح جاي</option><option value="go">ذهاب فقط</option><option value="back">عودة فقط</option></select>
   <input id="guest" placeholder="اسم الضيف"><input id="channel" placeholder="اسم القناة"><input id="phone" type="tel" placeholder="فون الضيف"><input id="address" placeholder="العنوان أو لينك اللوكيشن">
   <input id="date" type="date" aria-label="التاريخ"><input id="time" type="time" aria-label="الساعة"><input id="price" type="number" value="675" aria-label="حساب السواق">
@@ -126,7 +143,7 @@ function home(){
   <h2>حساب السواقين</h2><div id="bal"></div>
   <input id="amount" type="number" placeholder="دفعة أو سلفة للسواق المختار فوق"><button id="pay">سجّل الدفعة</button>
   <h2>ضيف سواق</h2><input id="dname" placeholder="اسم السواق"><input id="dphone" type="tel" placeholder="موبايله"><input id="dpass" placeholder="كلمة سر (6 على الأقل)"><button id="add">ضيف السواق</button>`
-  :`<h2 id="mine"></h2><h2>عربيتي</h2><select id="car" aria-label="العربية"></select><p id="pending"></p>
+  :`<h2 id="mine"></h2><p>📍 موقعك بيظهر للمدير أثناء المشوار بس، طول ما البرنامج مفتوح.</p><h2>عربيتي</h2><select id="car" aria-label="العربية"></select><p id="pending"></p>
   <details class="item"><summary>➕ عربيتي مش في القايمة</summary><input id="cplate" placeholder="رقم العربية"><input id="ckind" placeholder="نوع العربية"><input id="cmodel" placeholder="الموديل"><button id="addcar">ابعت للمدير</button></details>`)+`<h2>المشاوير</h2><div id="list"></div><button id="bell">🔔 فعّل التنبيهات</button><div class="item">قناة التنبيهات (ntfy):<br><b dir="ltr" style="overflow-wrap:anywhere">${owner?OWNER_TOPIC:'tolba-d-'+uid}</b><button id="copy">انسخ اسم القناة</button></div><button id="out">خروج</button>`;
 
   $('bell').onclick=async()=>{ring=new AudioContext();if(window.Notification)await Notification.requestPermission();notify('التنبيهات اشتغلت')};
@@ -149,7 +166,7 @@ function home(){
     }
   };
   const mine=c=>owner?F.collection(db,c):F.query(F.collection(db,c),F.where('driverId','==',uid));
-  watch(mine('orders'),x=>{alerts(x);orders=x});
+  watch(mine('orders'),x=>{alerts(x);orders=x;track(x)});
   watch(mine('payments'),x=>pays=x);
   watch(F.collection(db,'cars'),x=>cars=x);
   if(!owner){
@@ -191,7 +208,7 @@ function home(){
 }
 
 A.onAuthStateChanged(auth,async user=>{
-  stops.forEach(s=>s());stops=[];seen=null;cars=[];myCar='';orders=[];pays=[];drivers=[];say('');
+  stops.forEach(s=>s());stops=[];stopTrack();seen=null;cars=[];myCar='';orders=[];pays=[];drivers=[];say('');
   if(!user)return login();
   uid=user.uid;
   try{owner=(await F.getDoc(F.doc(db,'admins',uid))).exists()}catch(e){return fail(e)}

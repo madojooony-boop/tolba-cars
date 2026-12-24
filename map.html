@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>خريطة السواقين</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>body{margin:0;padding:12px;font:16px Tahoma,sans-serif}#map{height:70vh;margin-top:8px}</style>
+<script src="theme.js"></script>
+</head>
+<body>
+<a href="./">← رجوع</a>
+<div id="msg">جاري التحميل…</div>
+<div id="map" dir="ltr"></div>
+<script type="module">
+const V='https://www.gstatic.com/firebasejs/10.12.2/firebase-';
+const {initializeApp}=await import(V+'app.js'),A=await import(V+'auth.js'),F=await import(V+'firestore.js');
+const app=initializeApp({apiKey:"AIzaSyBE39ieW7q6i0jE8IXMeawL6PrhDVDFDqk",authDomain:"tolba-413e4.firebaseapp.com",projectId:"tolba-413e4",appId:"1:361953386230:web:ac675452fddd4954c5d6d7"});
+const auth=A.getAuth(app),db=F.getFirestore(app);
+const msg=document.getElementById('msg');
+const esc=x=>String(x??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const map=L.map('map').setView([29.97,31.02],11);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(map);
+let locs=[],names={},marks={},fitted=false;
+function draw(){
+  Object.values(marks).forEach(m=>m.remove());
+  marks={};
+  for(const l of locs){
+    const ago=Math.round((Date.now()-(l.at?.toMillis()||Date.now()))/60000);
+    marks[l.id]=L.circleMarker([l.lat,l.lng],{radius:11,color:ago>3?'#888':'#d62828',fillOpacity:.8}).addTo(map)
+      .bindTooltip(`${esc(names[l.id]||'سواق')} · #${esc(l.no)}<br>${ago?'من '+ago+' دقيقة':'دلوقتي'}`,{permanent:true});
+  }
+  msg.textContent=locs.length?'سواقين ظاهرين: '+locs.length:'مفيش سواق باعت موقعه دلوقتي';
+  if(locs.length&&!fitted){fitted=true;map.fitBounds(locs.map(l=>[l.lat,l.lng]),{maxZoom:15,padding:[40,40]})}
+}
+const fail=e=>msg.textContent='حصلت مشكلة: '+(e.code||e.message);
+A.onAuthStateChanged(auth,async u=>{
+  try{if(!u||!(await F.getDoc(F.doc(db,'admins',u.uid))).exists()){location.href='./';return}}catch(e){return fail(e)}
+  F.onSnapshot(F.collection(db,'drivers'),s=>{s.forEach(d=>names[d.id]=d.data().name);draw()},fail);
+  F.onSnapshot(F.collection(db,'locations'),s=>{locs=s.docs.map(d=>({id:d.id,...d.data({serverTimestamps:'estimate'})}));draw()},fail);
+  setInterval(draw,60000);
+});
+</script>
+</body>
+</html>
