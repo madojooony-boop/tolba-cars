@@ -56,6 +56,31 @@ const extra=o=>o.waitStart&&o.waitEnd?Math.max(0,Math.floor((o.waitEnd.toMillis(
 let orders=[],pays=[],drivers=[],owner=false,uid,stops=[];
 const due=id=>orders.filter(o=>o.driverId==id&&done(o)).reduce((s,o)=>s+o.price+extra(o),0)-pays.filter(p=>p.driverId==id).reduce((s,p)=>s+p.amount,0);
 
+let seen=null,ring;
+navigator.serviceWorker?.register('sw.js');
+function beep(){
+  if(!ring)return;
+  const o=ring.createOscillator();o.connect(ring.destination);o.start();o.stop(ring.currentTime+.4);
+}
+function notify(text){
+  say('🔔 '+text);beep();navigator.vibrate?.([300,100,300]);
+  if(window.Notification&&Notification.permission=='granted')navigator.serviceWorker?.ready.then(s=>s.showNotification('Tolba Cars',{body:text,icon:'icon-192.png',tag:text,vibrate:[300,100,300]}));
+}
+function alerts(list){
+  if(seen)for(const o of list){
+    const tag='أوردر '+(o.no?'#'+o.no:'');
+    if(!owner&&!(o.id in seen))notify('مشوار جديد: '+tag+' الساعة '+o.time);
+    if(owner&&o.id in seen&&seen[o.id]!=o.st)notify((drivers.find(d=>d.id==o.driverId)?.name||'السواق')+' · '+tag+': '+flow(o).states[o.st]);
+  }
+  seen=Object.fromEntries(list.map(o=>[o.id,o.st]));
+}
+const whatsapp=o=>{
+  const d=drivers.find(d=>d.id==o.driverId);if(!d)return '';
+  const num=digits(d.phone||'').replace(/\D/g,'').replace(/^0/,'20');
+  const text='مشوار جديد على Tolba Cars، أوردر '+(o.no||'')+' يوم '+o.date+' الساعة '+o.time+'\nhttps://madojooony-boop.github.io/tolba-cars/';
+  return `<a href="https://wa.me/${num}?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">📲 نبّه السواق على واتساب</a>`;
+};
+
 function login(){
   $('app').innerHTML=`<input id="u" placeholder="رقم الموبايل (أو إيميل المدير)" autocapitalize="off"><input id="pw" type="password" placeholder="كلمة السر"><button class="go" id="in">دخول</button>`;
   $('in').onclick=()=>{say('');A.signInWithEmailAndPassword(auth,toEmail(val('u')),$('pw').value).catch(fail)};
@@ -64,6 +89,7 @@ function login(){
 function card(o){
   const name=drivers.find(d=>d.id==o.driverId)?.name||'';
   return `<div class="item"><b>أوردر ${o.no?'#'+o.no:''} · ${flow(o).name}</b><br><b>${flow(o).states[o.st]} · ${o.price+extra(o)} ج</b><br>${owner?'السواق: '+esc(name)+'<br>':''}الضيف: ${esc(o.guest)}<br>القناة: ${esc(o.channel)}<br>الفون: <a href="tel:${esc(o.phone)}">${esc(o.phone)}</a><br>العنوان: ${esc(place(o.address).text)}<br><a href="${esc(place(o.address).url)}" target="_blank" rel="noopener">📍 افتح اللوكيشن</a><br>الميعاد: ${esc(o.date)} ${esc(o.time)}${extra(o)?'<br>منها زيادة انتظار: '+extra(o)+' ج':''}
+  ${owner&&o.st==0?whatsapp(o):''}
   ${!owner&&!done(o)?`<button class="go" data-next="${o.id}">${flow(o).steps[o.st]}</button>`:''}${owner&&o.st==0?`<button data-del="${o.id}">إلغاء المشوار</button>`:''}</div>`;
 }
 
@@ -90,8 +116,9 @@ function home(){
   <h2>حساب السواقين</h2><div id="bal"></div>
   <input id="amount" type="number" placeholder="دفعة أو سلفة للسواق المختار فوق"><button id="pay">سجّل الدفعة</button>
   <h2>ضيف سواق</h2><input id="dname" placeholder="اسم السواق"><input id="dphone" type="tel" placeholder="موبايله"><input id="dpass" placeholder="كلمة سر (6 على الأقل)"><button id="add">ضيف السواق</button>`
-  :`<h2 id="mine"></h2>`)+`<h2>المشاوير</h2><div id="list"></div><button id="out">خروج</button>`;
+  :`<h2 id="mine"></h2>`)+`<h2>المشاوير</h2><div id="list"></div><button id="bell">🔔 فعّل التنبيهات</button><button id="out">خروج</button>`;
 
+  $('bell').onclick=async()=>{ring=new AudioContext();if(window.Notification)await Notification.requestPermission();notify('التنبيهات اشتغلت')};
   $('out').onclick=()=>A.signOut(auth);
   $('list').onclick=e=>{
     const {next,del}=e.target.dataset;
@@ -105,7 +132,7 @@ function home(){
     }
   };
   const mine=c=>owner?F.collection(db,c):F.query(F.collection(db,c),F.where('driverId','==',uid));
-  watch(mine('orders'),x=>orders=x);
+  watch(mine('orders'),x=>{alerts(x);orders=x});
   watch(mine('payments'),x=>pays=x);
   if(!owner)return;
   watch(F.collection(db,'drivers'),x=>drivers=x);
@@ -137,7 +164,7 @@ function home(){
 }
 
 A.onAuthStateChanged(auth,async user=>{
-  stops.forEach(s=>s());stops=[];orders=[];pays=[];drivers=[];say('');
+  stops.forEach(s=>s());stops=[];seen=null;orders=[];pays=[];drivers=[];say('');
   if(!user)return login();
   uid=user.uid;
   try{owner=(await F.getDoc(F.doc(db,'admins',uid))).exists()}catch(e){return fail(e)}
