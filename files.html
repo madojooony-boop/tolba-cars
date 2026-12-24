@@ -11,6 +11,7 @@ img{max-width:100%;display:block}
 .item{border:1px solid #8886;border-radius:10px;padding:10px;margin-bottom:8px}
 #msg{color:#d64545;font-weight:700}
 </style>
+<script src="theme.js"></script>
 </head>
 <body>
 <a href="./">← رجوع للمشاوير</a>
@@ -90,9 +91,9 @@ A.onAuthStateChanged(auth,async u=>{
     if(!u||!(await F.getDoc(F.doc(db,'admins',u.uid))).exists()){location.href='./';return}
   }catch(e){return fail(e)}
   say('');
-  $('sec').hidden=false;
-  $('sec').innerHTML=Object.entries(S).map(([k,s])=>`<option value="${k}">${s.name}</option>`).join('');
-  $('sec').onchange=()=>{cur=$('sec').value;say('');form();list()};
+    $('sec').innerHTML=Object.entries(S).map(([k,s])=>`<option value="${k}">${s.name}</option>`).join('');
+  $('sec').insertAdjacentHTML('afterend','<div class="tabs" id="tabs">'+Object.entries(S).map(([k,s])=>`<button data-tab="${k}" aria-pressed="${k==cur}">${s.name}</button>`).join('')+'</div>');
+  $('tabs').onclick=e=>{const k=e.target.dataset.tab;if(!k)return;cur=k;for(const b of $('tabs').children)b.setAttribute('aria-pressed',b.dataset.tab==k);say('');form();list()};
   for(const c in S)F.onSnapshot(F.collection(db,c),s=>{data[c]=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.date||'').localeCompare(a.date||''));if(c==cur)list();if(!edit&&!$('form').contains(document.activeElement))form()},fail);
 });
 </script>
