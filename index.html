@@ -81,6 +81,7 @@ function watch(ref,set){
 
 function home(){
   $('app').innerHTML=(owner?`
+  <p><a href="files.html">📁 الإدارة: الملفات والتعديل</a></p>
   <h2>ابعت مشوار</h2><select id="driver"></select><select id="type" aria-label="نوع المشوار"><option value="full">رايح جاي</option><option value="go">ذهاب فقط</option><option value="back">عودة فقط</option></select>
   <input id="guest" placeholder="اسم الضيف"><input id="channel" placeholder="اسم القناة"><input id="phone" type="tel" placeholder="فون الضيف"><input id="address" placeholder="العنوان أو لينك اللوكيشن">
   <input id="date" type="date" aria-label="التاريخ"><input id="time" type="time" aria-label="الساعة"><input id="price" type="number" value="675" aria-label="حساب السواق">

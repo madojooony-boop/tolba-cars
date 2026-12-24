@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>إدارة Tolba Cars</title>
+<style>
+:root{color-scheme:light dark}
+body{max-width:520px;margin:auto;padding:16px;font:16px/1.6 Tahoma,sans-serif}
+input,select,button{display:block;box-sizing:border-box;width:100%;padding:10px;margin:4px 0 8px;font:inherit}
+img{max-width:100%;display:block}
+.item{border:1px solid #8886;border-radius:10px;padding:10px;margin-bottom:8px}
+#msg{color:#d64545;font-weight:700}
+</style>
+</head>
+<body>
+<a href="./">← رجوع للمشاوير</a>
+<h1>الإدارة</h1><p id="msg" role="alert">جاري التحميل…</p>
+<select id="sec" hidden></select><div id="form"></div><div id="list"></div>
+<script type="module">
+const V='https://www.gstatic.com/firebasejs/10.12.2/firebase-';
+const {initializeApp}=await import(V+'app.js'),A=await import(V+'auth.js'),F=await import(V+'firestore.js');
+const app=initializeApp({apiKey:"AIzaSyBE39ieW7q6i0jE8IXMeawL6PrhDVDFDqk",authDomain:"tolba-413e4.firebaseapp.com",projectId:"tolba-413e4",appId:"1:361953386230:web:ac675452fddd4954c5d6d7"});
+const auth=A.getAuth(app),db=F.getFirestore(app);
+const $=id=>document.getElementById(id);
+const esc=x=>String(x??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const say=t=>$('msg').textContent=t;
+const fail=e=>say('حصلت مشكلة: '+(e.code||e.message));
+// field: [key,label,type,options]
+const S={
+drivers:{name:'ملفات السواقين',noAdd:true,fields:[['name','الاسم'],['phone','الموبايل']],photos:{face:'صورة السائق',license:'رخصة القيادة'}},
+cars:{name:'ملفات العربيات',fields:[['plate','رقم العربية'],['kind','نوع العربية'],['model','الموديل'],['driverId','السواق الحالي','ref','drivers'],['licenseEnd','انتهاء الرخصة','date']],photos:{car:'صورة العربية',license:'رخصة العربية'}},
+logs:{name:'الكيلومترات والصيانة',fields:[['carId','العربية','ref','cars'],['kind','نوع التسجيل','list',{km:'قراءة عداد',service:'صيانة'}],['date','التاريخ','date'],['km','قراءة العداد (كم)','number'],['note','تفاصيل الصيانة'],['cost','التكلفة','number']]},
+orders:{name:'تعديل الأوردرات',noAdd:true,fields:[['driverId','السواق','ref','drivers'],['type','نوع المشوار','list',{full:'رايح جاي',go:'ذهاب فقط',back:'عودة فقط'}],['guest','الضيف'],['channel','القناة'],['phone','الفون'],['address','العنوان أو اللوكيشن'],['date','التاريخ','date'],['time','الساعة','time'],['price','حساب السواق','number']]},
+payments:{name:'الدفعات والسلف',fields:[['driverId','السواق','ref','drivers'],['amount','المبلغ','number']]}};
+const data={};
+let cur='drivers',edit=null;
+const options=f=>f[2]=='list'?Object.entries(f[3]):(data[f[3]]||[]).map(d=>[d.id,d.name||d.plate]);
+const show=(f,v)=>f[2]=='ref'||f[2]=='list'?options(f).find(o=>o[0]==v)?.[1]||'':v??'';
+
+function list(){
+  $('list').innerHTML=(data[cur]||[]).map(r=>`<div class="item">${r.no?'<b>أوردر #'+r.no+'</b><br>':''}${S[cur].fields.filter(f=>r[f[0]]).map(f=>f[1]+': '+esc(show(f,r[f[0]]))).join('<br>')}<button data-edit="${r.id}">فتح / تعديل</button><button data-del="${r.id}">مسح</button></div>`).join('')||'مفيش بيانات لسه';
+}
+
+function form(r){
+  edit=r?.id||null;
+  const s=S[cur];
+  if(!r&&s.noAdd){$('form').innerHTML=cur=='drivers'?'<p>إضافة سواق جديد من الشاشة الرئيسية.</p>':'';return}
+  $('form').innerHTML=`<h2>${r?'تعديل':'إضافة'}</h2>`+s.fields.map(f=>{
+    const v=r?.[f[0]]??'';
+    return `<label>${f[1]}${f[2]=='ref'||f[2]=='list'?`<select id="f_${f[0]}"><option value="">اختار</option>${options(f).map(o=>`<option value="${esc(o[0])}"${o[0]==v?' selected':''}>${esc(o[1])}</option>`).join('')}</select>`:`<input id="f_${f[0]}" type="${f[2]||'text'}" value="${esc(v)}">`}</label>`;
+  }).join('')+'<button id="save">حفظ</button>'+(r?'<button id="cancel">إغلاق</button>':'')+
+  (r&&s.photos?Object.entries(s.photos).map(([k,n])=>`<div class="item"><b>${n}</b><img id="i_${k}" alt=""><input type="file" accept="image/*" data-photo="${k}"></div>`).join(''):s.photos?'<p>احفظ الأول، وبعدين افتح الملف وضيف الصور.</p>':'');
+  if(r&&s.photos)for(const k in s.photos)F.getDoc(F.doc(db,'photos',r.id+'_'+k)).then(d=>{if(d.exists()&&edit==r.id)$('i_'+k).src=d.data().data}).catch(fail);
+  if(r)$('cancel').onclick=()=>form();
+  $('save').onclick=()=>{
+    const o={};
+    for(const f of s.fields){const v=$('f_'+f[0]).value.trim();o[f[0]]=f[2]=='number'?+v:v}
+    const first=s.fields[0][0];
+    if(!o[first])return say('املا خانة '+s.fields[0][1]);
+    const ref=edit?F.doc(db,cur,edit):F.doc(F.collection(db,cur));
+    F.setDoc(ref,o,{merge:true}).catch(fail);
+    say('');form();
+  };
+}
+
+async function shrink(file){
+  const img=await createImageBitmap(file),k=Math.min(1,1000/Math.max(img.width,img.height));
+  const c=document.createElement('canvas');c.width=img.width*k;c.height=img.height*k;
+  c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+  return c.toDataURL('image/jpeg',.7);
+}
+
+$('form').onchange=async e=>{
+  const k=e.target.dataset.photo,file=e.target.files?.[0],id=edit;
+  if(!k||!file)return;
+  try{say('جاري رفع الصورة…');const url=await shrink(file);$('i_'+k).src=url;await F.setDoc(F.doc(db,'photos',id+'_'+k),{data:url});say('')}catch(err){fail(err)}
+};
+$('list').onclick=e=>{
+  const {edit:id,del}=e.target.dataset;
+  if(id){form(data[cur].find(r=>r.id==id));scrollTo(0,0)}
+  if(del&&confirm('متأكد إنك عايز تمسح؟')){
+    F.deleteDoc(F.doc(db,cur,del)).catch(fail);
+    for(const k in S[cur].photos||{})F.deleteDoc(F.doc(db,'photos',del+'_'+k)).catch(fail);
+    if(edit==del)form();
+  }
+};
+
+A.onAuthStateChanged(auth,async u=>{
+  try{
+    if(!u||!(await F.getDoc(F.doc(db,'admins',u.uid))).exists()){location.href='./';return}
+  }catch(e){return fail(e)}
+  say('');
+  $('sec').hidden=false;
+  $('sec').innerHTML=Object.entries(S).map(([k,s])=>`<option value="${k}">${s.name}</option>`).join('');
+  $('sec').onchange=()=>{cur=$('sec').value;say('');form();list()};
+  for(const c in S)F.onSnapshot(F.collection(db,c),s=>{data[c]=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.date||'').localeCompare(a.date||''));if(c==cur)list();if(!edit&&!$('form').contains(document.activeElement))form()},fail);
+});
+</script>
+</body>
+</html>
