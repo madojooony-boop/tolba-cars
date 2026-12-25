@@ -52,7 +52,7 @@ logs:{name:'الكيلومترات والصيانة',fields:[['carId','العر�
 orders:{name:'تعديل الأوردرات',noAdd:true,fields:[['driverId','السواق','ref','drivers'],['carId','العربية','ref','cars'],['type','نوع المشوار','list',{full:'رايح جاي',go:'ذهاب فقط',back:'عودة فقط'}],['guest','الضيف'],['channel','القناة'],['phone','الفون'],['address','العنوان أو اللوكيشن'],['date','التاريخ','date'],['time','الساعة','time'],['price','حساب السواق','number']]},
 channels:{name:'📺 القنوات',fields:[['name','اسم القناة'],['contact','المسؤول'],['phone','الموبايل']]},
 receipts:{name:'تحصيلات القنوات',fields:[['channel','القناة','ref','channels'],['amount','المبلغ المحصل','number'],['date','التاريخ','date']]},
-payments:{name:'الدفعات والسلف',fields:[['driverId','السواق','ref','drivers'],['amount','المبلغ','number']]}};
+payments:{name:'الدفعات والسلف',fields:[['driverId','السواق','ref','drivers'],['amount','المبلغ','number'],['method','نوع الدفعة','list',{'نقدا':'نقدا','انستاباي':'انستاباي','فودافون كاش':'فودافون كاش'}],['date','التاريخ','date']]}};
 const data={};
 let cur='accounts',edit=null;
 const options=f=>f[2]=='list'?Object.entries(f[3]):(data[f[3]]||[]).map(d=>[d.id,d.name||d.plate]);
@@ -130,7 +130,7 @@ function list(){
 function form(r){
   edit=r?.id||null;
   const s=S[cur];
-  if(!r&&s.noAdd){$('form').innerHTML=cur=='drivers'?'<p>إضافة سواق جديد من الشاشة الرئيسية.</p>':'';return}
+  if(!r&&s.noAdd){$('form').innerHTML=cur=='drivers'?'<p>إضافة سواق جديد من <a href="add.html">صفحة الإضافة</a>.</p>':'';return}
   $('form').innerHTML=`<div class="item"><h2>${r?'بيانات الملف':'➕ إضافة جديد'}</h2>`+s.fields.map(f=>{
     const v=r?.[f[0]]??'';
     return `<label>${f[1]}${f[2]=='ref'||f[2]=='list'?`<select id="f_${f[0]}"><option value="">اختار</option>${options(f).map(o=>`<option value="${esc(o[0])}"${o[0]==v?' selected':''}>${esc(o[1])}</option>`).join('')}</select>`:`<input id="f_${f[0]}" type="${f[2]||'text'}" value="${esc(v)}">`}</label>`;

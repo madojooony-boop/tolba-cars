@@ -129,6 +129,7 @@ function draw(){
     $('car').innerHTML='<option value="">اختار عربيتك</option>'+cars.filter(c=>c.approved!==false).map(c=>`<option value="${c.id}">${esc(carName(c.id))}</option>`).join('');
     $('car').value=myCar;
     $('pending').textContent=cars.filter(c=>c.by==uid&&c.approved===false).map(c=>'⏳ مستنية موافقة المدير: '+carName(c.id)).join(' ، ');
+    $('paid').innerHTML=[...pays].sort((a,b)=>(b.date||'').localeCompare(a.date||'')).map(p=>`<div class="item"><b>${p.amount} ج · ${esc(p.method||'')}</b><br>${esc(p.date||'')} ${esc(p.note||'')}${p.img?`<details><summary>الصورة</summary><img style="max-width:100%" src="${esc(p.img)}" alt="إيصال"></details>`:''}</div>`).join('')||'لسه مفيش دفعات';
     $('mine').textContent='ليك '+due(uid)+' ج';return}
   const ch=$('channel').value;
   $('channel').innerHTML='<option value="">اختار القناة</option>'+channels.map(c=>`<option>${esc(c.name)}</option>`).join('');
@@ -136,7 +137,7 @@ function draw(){
   const keep=$('driver').value;
   $('driver').innerHTML='<option value="">اختار السواق</option>'+drivers.map(d=>`<option value="${d.id}">${status(d.id).slice(0,2)} ${esc(d.name)}</option>`).join('');
   $('driver').value=keep;
-  $('bal').innerHTML=drivers.map(d=>`<div class="item"><b>${status(d.id)} · ${esc(d.name)}: ليه ${due(d.id)} ج</b></div>`).join('')||'ضيف أول سواق من تحت';
+  $('bal').innerHTML=drivers.map(d=>`<div class="item"><b>${status(d.id)} · ${esc(d.name)}</b></div>`).join('')||'ضيف أول سواق من صفحة الإضافة';
 }
 
 function watch(ref,set){
@@ -145,16 +146,14 @@ function watch(ref,set){
 
 function home(){
   $('app').innerHTML=(owner?`
-  <p><a href="files.html">📁 الإدارة: الملفات والحسابات</a></p><p><a href="map.html">🗺️ خريطة السواقين</a></p>
+  <p><a href="files.html">📁 الإدارة: الملفات والحسابات</a></p><p><a href="map.html">🗺️ خريطة السواقين</a></p><p><a href="add.html">➕ إضافة سواق أو عربية أو قناة</a></p><p><a href="payments.html">💵 دفعات السواقين</a></p>
   <h2>ابعت مشوار</h2><select id="driver"></select><select id="type" aria-label="نوع المشوار"><option value="full">رايح جاي</option><option value="go">ذهاب فقط</option><option value="back">عودة فقط</option></select>
-  <input id="guest" placeholder="اسم الضيف"><select id="channel" aria-label="القناة"></select><p><a href="files.html">➕ إضافة قناة (من تبويب القنوات)</a></p><input id="phone" type="tel" placeholder="فون الضيف"><input id="address" placeholder="العنوان أو لينك اللوكيشن">
+  <input id="guest" placeholder="اسم الضيف"><select id="channel" aria-label="القناة"></select><p><a href="add.html">➕ إضافة قناة</a></p><input id="phone" type="tel" placeholder="فون الضيف"><input id="address" placeholder="العنوان أو لينك اللوكيشن">
   <input id="date" type="date" aria-label="التاريخ"><input id="time" type="time" aria-label="الساعة"><input id="price" type="number" value="675" aria-label="حساب السواق">
   <button class="go" id="send">ابعت المشوار</button>
-  <h2>حساب السواقين</h2><div id="bal"></div>
-  <input id="amount" type="number" placeholder="دفعة أو سلفة للسواق المختار فوق"><button id="pay">سجّل الدفعة</button>
-  <h2>ضيف سواق</h2><input id="dname" placeholder="اسم السواق"><input id="dphone" type="tel" placeholder="موبايله"><input id="dpass" placeholder="كلمة سر (6 على الأقل)"><button id="add">ضيف السواق</button>`
+  <h2>السواقين</h2><div id="bal"></div>`
   :`<button id="online"></button><h2 id="mine"></h2><p>📍 موقعك بيظهر للمدير وانت أونلاين أو في مشوار، طول ما البرنامج مفتوح.</p><h2>عربيتي</h2><select id="car" aria-label="العربية"></select><p id="pending"></p>
-  <details class="item"><summary>➕ عربيتي مش في القايمة</summary><input id="cplate" placeholder="رقم العربية"><input id="ckind" placeholder="نوع العربية"><input id="cmodel" placeholder="الموديل"><button id="addcar">ابعت للمدير</button></details>`)+`<h2>المشاوير</h2><div id="list"></div><button id="bell">🔔 فعّل التنبيهات</button><div class="item">قناة التنبيهات (ntfy):<br><b dir="ltr" style="overflow-wrap:anywhere">${owner?OWNER_TOPIC:'tolba-d-'+uid}</b><button id="copy">انسخ اسم القناة</button></div><button id="out">خروج</button>`;
+  <details class="item"><summary>➕ عربيتي مش في القايمة</summary><input id="cplate" placeholder="رقم العربية"><input id="ckind" placeholder="نوع العربية"><input id="cmodel" placeholder="الموديل"><button id="addcar">ابعت للمدير</button></details>`)+`<h2>المشاوير</h2><div id="list"></div>`+(owner?'':'<h2>الدفعات اللي أخدتها</h2><div id="paid"></div>')+`<button id="bell">🔔 فعّل التنبيهات</button><div class="item">قناة التنبيهات (ntfy):<br><b dir="ltr" style="overflow-wrap:anywhere">${owner?OWNER_TOPIC:'tolba-d-'+uid}</b><button id="copy">انسخ اسم القناة</button></div><button id="out">خروج</button>`;
 
   $('bell').onclick=async()=>{ring=new AudioContext();if(window.Notification)await Notification.requestPermission();notify('التنبيهات اشتغلت')};
   $('copy').onclick=()=>navigator.clipboard.writeText(owner?OWNER_TOPIC:'tolba-d-'+uid).then(()=>say('اتنسخ'));
@@ -204,22 +203,6 @@ function home(){
     if(!o.driverId||!o.guest||!o.address||!o.date||!o.time||!(o.price>0))return say('اختار السواق واكتب الضيف والعنوان والميعاد والحساب');
     say('');F.addDoc(F.collection(db,'orders'),o).catch(fail);push('tolba-d-'+o.driverId,'مشوار جديد #'+o.no+' يوم '+o.date+' الساعة '+o.time);
     ['guest','channel','phone','address'].forEach(k=>$(k).value='');
-  };
-  $('pay').onclick=()=>{
-    const driverId=val('driver'),amount=+val('amount');
-    if(!driverId||!(amount>0))return say('اختار السواق واكتب المبلغ');
-    say('');F.addDoc(F.collection(db,'payments'),{driverId,amount,at:F.serverTimestamp()}).catch(fail);
-    $('amount').value='';
-  };
-  $('add').onclick=async()=>{
-    const name=val('dname'),phone=val('dphone'),pass=val('dpass');
-    if(!name||!phone||pass.length<6)return say('اكتب الاسم والموبايل وكلمة سر 6 على الأقل');
-    try{
-      const {user}=await A.createUserWithEmailAndPassword(second,toEmail(phone),pass);
-      await F.setDoc(F.doc(db,'drivers',user.uid),{name,phone});
-      await A.signOut(second);
-      say('');['dname','dphone','dpass'].forEach(k=>$(k).value='');
-    }catch(e){fail(e)}
   };
 }
 
