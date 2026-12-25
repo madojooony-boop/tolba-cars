@@ -87,7 +87,7 @@ const push=(topic,text)=>fetch('https://ntfy.sh/'+topic+'?click='+encodeURICompo
 let cars=[],myCar='';
 const carName=id=>{const c=cars.find(c=>c.id==id);return c?[c.kind,c.model,c.plate].filter(Boolean).join(' · '):''};
 
-let geo=null,beat=null,last=0,pos=null,active=null,online=false,locs=[];
+let channels=[],geo=null,beat=null,last=0,pos=null,active=null,online=false,locs=[];
 const locRef=()=>F.doc(db,'locations',uid);
 function send(moved){
   if(!pos||(moved&&Date.now()-last<20000))return;
@@ -130,6 +130,9 @@ function draw(){
     $('car').value=myCar;
     $('pending').textContent=cars.filter(c=>c.by==uid&&c.approved===false).map(c=>'⏳ مستنية موافقة المدير: '+carName(c.id)).join(' ، ');
     $('mine').textContent='ليك '+due(uid)+' ج';return}
+  const ch=$('channel').value;
+  $('channel').innerHTML='<option value="">اختار القناة</option>'+channels.map(c=>`<option>${esc(c.name)}</option>`).join('');
+  $('channel').value=ch;
   const keep=$('driver').value;
   $('driver').innerHTML='<option value="">اختار السواق</option>'+drivers.map(d=>`<option value="${d.id}">${status(d.id).slice(0,2)} ${esc(d.name)}</option>`).join('');
   $('driver').value=keep;
@@ -144,7 +147,7 @@ function home(){
   $('app').innerHTML=(owner?`
   <p><a href="files.html">📁 الإدارة: الملفات والحسابات</a></p><p><a href="map.html">🗺️ خريطة السواقين</a></p>
   <h2>ابعت مشوار</h2><select id="driver"></select><select id="type" aria-label="نوع المشوار"><option value="full">رايح جاي</option><option value="go">ذهاب فقط</option><option value="back">عودة فقط</option></select>
-  <input id="guest" placeholder="اسم الضيف"><input id="channel" placeholder="اسم القناة"><input id="phone" type="tel" placeholder="فون الضيف"><input id="address" placeholder="العنوان أو لينك اللوكيشن">
+  <input id="guest" placeholder="اسم الضيف"><select id="channel" aria-label="القناة"></select><p><a href="files.html">➕ إضافة قناة (من تبويب القنوات)</a></p><input id="phone" type="tel" placeholder="فون الضيف"><input id="address" placeholder="العنوان أو لينك اللوكيشن">
   <input id="date" type="date" aria-label="التاريخ"><input id="time" type="time" aria-label="الساعة"><input id="price" type="number" value="675" aria-label="حساب السواق">
   <button class="go" id="send">ابعت المشوار</button>
   <h2>حساب السواقين</h2><div id="bal"></div>
@@ -190,6 +193,7 @@ function home(){
     return;
   }
   watch(F.collection(db,'drivers'),x=>drivers=x);
+  watch(F.collection(db,'channels'),x=>channels=x);
   watch(F.collection(db,'locations'),x=>locs=x);
   const t=setInterval(draw,60000);stops.push(()=>clearInterval(t));
 

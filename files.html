@@ -43,6 +43,8 @@ drivers:{name:'ملفات السواقين',noAdd:true,fields:[['name','الاس
 cars:{name:'ملفات العربيات',fields:[['plate','رقم العربية'],['kind','نوع العربية'],['model','الموديل'],['driverId','السواق الحالي','ref','drivers'],['licenseEnd','انتهاء الرخصة','date'],['nextService','الصيانة الجاية عند كم','number']],photos:{car:'صورة العربية',license:'رخصة العربية'}},
 logs:{name:'الكيلومترات والصيانة',fields:[['carId','العربية','ref','cars'],['kind','نوع التسجيل','list',{km:'قراءة عداد',service:'صيانة'}],['date','التاريخ','date'],['km','قراءة العداد (كم)','number'],['note','تفاصيل الصيانة'],['cost','التكلفة','number']]},
 orders:{name:'تعديل الأوردرات',noAdd:true,fields:[['driverId','السواق','ref','drivers'],['carId','العربية','ref','cars'],['type','نوع المشوار','list',{full:'رايح جاي',go:'ذهاب فقط',back:'عودة فقط'}],['guest','الضيف'],['channel','القناة'],['phone','الفون'],['address','العنوان أو اللوكيشن'],['date','التاريخ','date'],['time','الساعة','time'],['price','حساب السواق','number']]},
+channels:{name:'📺 القنوات',fields:[['name','اسم القناة'],['contact','المسؤول'],['phone','الموبايل']]},
+receipts:{name:'تحصيلات القنوات',fields:[['channel','القناة','ref','channels'],['amount','المبلغ المحصل','number'],['date','التاريخ','date']]},
 payments:{name:'الدفعات والسلف',fields:[['driverId','السواق','ref','drivers'],['amount','المبلغ','number']]}};
 const data={};
 let cur='accounts',edit=null;
@@ -87,7 +89,23 @@ function accounts(){
   $('xls').onclick=()=>csv([['السواق','رقم الأوردر','التاريخ','الضيف','القناة','الحساب'],...(data.orders||[]).filter(o=>done(o)&&(o.date||'').startsWith(month)).map(o=>[data.drivers?.find(d=>d.id==o.driverId)?.name,o.no,o.date,o.guest,o.channel,total([o])])]);
   $('month').onchange=e=>{month=e.target.value;accounts()};
 }
+const dn=o=>o.st>=(o.type=='go'||o.type=='back'?3:5);
+const price=o=>(data.revenue||[]).find(x=>x.id==o.id)?.amount||0;
+const names=()=>[...new Set([...(data.channels||[]).map(c=>(c.name||'').trim()),...(data.orders||[]).map(o=>(o.channel||'').trim())])].filter(Boolean);
+const ofMonth=n=>(data.orders||[]).filter(o=>(o.channel||'').trim()==n&&dn(o)&&(o.date||'').startsWith(month));
+function channelsView(){
+  $('list').innerHTML=`<label>الشهر<input type="month" id="month" value="${month}"></label>`+(names().map((n,i)=>{
+    const c=(data.channels||[]).find(c=>(c.name||'').trim()==n),m=ofMonth(n);
+    const all=(data.orders||[]).filter(o=>(o.channel||'').trim()==n&&dn(o)).reduce((s,o)=>s+price(o),0);
+    const got=(data.receipts||[]).filter(x=>c&&x.channel==c.id).reduce((s,x)=>s+(x.amount||0),0);
+    const missing=m.filter(o=>!price(o)).length;
+    return `<div class="item ch"><b>📺 ${esc(n)}</b><dl><dt>مشاوير الشهر</dt><dd>${m.length}</dd><dt>حساب الشهر</dt><dd>${m.reduce((s,o)=>s+price(o),0)} ج</dd><dt>إجمالي الحساب</dt><dd>${all} ج</dd><dt>المحصل</dt><dd>${got} ج</dd><dt>الباقي عليها</dt><dd>${all-got} ج</dd></dl>${missing?`<p>⚠️ ${missing} مشوار من غير سعر</p>`:''}<details><summary>مشاوير الشهر وأسعارها</summary>${m.map(o=>`<label>#${o.no||''} · ${esc(o.date)} · ${esc(o.guest)}<input type="number" min="0" data-rev="${o.id}" value="${price(o)||''}"></label>`).join('')||'<p>مفيش</p>'}</details><div class="btns"><button data-csv="${i}">⬇️ Excel</button><button data-print="${i}">🖨️ PDF</button></div>${c?`<div class="btns"><button data-edit="${c.id}">✏️ تعديل</button><button data-del="${c.id}">🗑️ مسح</button></div>`:'<p>القناة دي مش مضافة، ضيفها بنفس الاسم</p>'}</div>`;
+  }).join('')||'<p>ضيف أول قناة من فوق</p>');
+  $('month').onchange=e=>{month=e.target.value;channelsView()};
+  $('list').onchange=e=>{const id=e.target.dataset.rev;if(id)F.setDoc(F.doc(db,'revenue',id),{amount:+e.target.value}).catch(fail)};
+}
 function list(){
+  if(cur=='channels')return channelsView();
   if(cur=='accounts')return accounts();
   const s=S[cur],key=s.photos&&Object.keys(s.photos)[0];
   $('list').innerHTML=(data[cur]||[]).map(r=>{
@@ -138,6 +156,13 @@ $('form').onchange=async e=>{
 };
 $('list').onclick=e=>{
   const {edit:id,del,ok}=e.target.dataset;
+  const {csv:ci,print:pi}=e.target.dataset;
+  if(ci!==undefined){const n=names()[ci];csv([['القناة','رقم الأوردر','التاريخ','الضيف','السعر'],...ofMonth(n).map(o=>[n,o.no,o.date,o.guest,price(o)])])}
+  if(pi!==undefined){
+    const cards=[...document.querySelectorAll('.ch')];
+    cards.forEach((c,i)=>{c.style.display=i==pi?'':'none';c.querySelector('details').open=true});
+    print();cards.forEach(c=>c.style.display='');
+  }
   if(ok)F.updateDoc(F.doc(db,'cars',ok),{approved:true}).catch(fail);
   if(id){form(data[cur].find(r=>r.id==id));scrollTo(0,0)}
   if(del&&confirm('متأكد إنك عايز تمسح؟')){
@@ -155,8 +180,8 @@ A.onAuthStateChanged(auth,async u=>{
     $('sec').innerHTML=Object.entries(S).map(([k,s])=>`<option value="${k}">${s.name}</option>`).join('');
   $('sec').insertAdjacentHTML('afterend','<div class="tabs" id="tabs">'+Object.entries(S).map(([k,s])=>`<button data-tab="${k}" aria-pressed="${k==cur}">${s.name}</button>`).join('')+'</div>');
   $('tabs').onclick=e=>{const k=e.target.dataset.tab;if(!k)return;cur=k;for(const b of $('tabs').children)b.setAttribute('aria-pressed',b.dataset.tab==k);say('');form();list()};
-  F.onSnapshot(F.collection(db,'revenue'),s=>{data.revenue=s.docs.map(d=>({id:d.id,...d.data()}));if(cur=='accounts')list()},fail);
-  for(const c in S)if(c!='accounts')F.onSnapshot(F.collection(db,c),s=>{data[c]=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.date||'').localeCompare(a.date||''));if(c==cur||cur=='accounts')list();if(!edit&&!$('form').contains(document.activeElement))form()},fail);
+  F.onSnapshot(F.collection(db,'revenue'),s=>{data.revenue=s.docs.map(d=>({id:d.id,...d.data()}));if(cur=='accounts'||cur=='channels')list()},fail);
+  for(const c in S)if(c!='accounts')F.onSnapshot(F.collection(db,c),s=>{data[c]=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.date||'').localeCompare(a.date||''));if(c==cur||cur=='accounts'||cur=='channels')list();if(!edit&&!$('form').contains(document.activeElement))form()},fail);
 });
 </script>
 </body>
