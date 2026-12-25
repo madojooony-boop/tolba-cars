@@ -27,6 +27,13 @@ dt{opacity:.65}dd{margin:0;font-weight:700;overflow-wrap:anywhere}
 <a href="./">← رجوع للمشاوير</a>
 <h1>الإدارة</h1><p id="msg" role="alert">جاري التحميل…</p>
 <select id="sec" hidden></select><div id="form"></div><div id="list"></div>
+<details class="item" id="danger"><summary>⚠️ مسح كل بيانات البرنامج</summary>
+<p>هيمسح الأوردرات والسواقين والعربيات والقنوات والحسابات والصور. مفيش رجوع.</p>
+<button id="backup">⬇️ نزّل نسخة احتياطية الأول</button>
+<input id="wpass" type="password" placeholder="باسورد المدير" autocomplete="off">
+<input id="wword" placeholder="اكتب كلمة: مسح">
+<button id="wipe" style="color:#d64545">🗑️ امسح كل البيانات</button>
+<p id="wmsg" role="alert"></p></details>
 <script type="module">
 const V='https://www.gstatic.com/firebasejs/10.12.2/firebase-';
 const {initializeApp}=await import(V+'app.js'),A=await import(V+'auth.js'),F=await import(V+'firestore.js');
@@ -170,6 +177,32 @@ $('list').onclick=e=>{
     for(const k in S[cur].photos||{})F.deleteDoc(F.doc(db,'photos',del+'_'+k)).catch(fail);
     if(edit==del)form();
   }
+};
+
+const ALL=['orders','tracks','locations','payments','receipts','revenue','logs','photos','cars','channels','drivers'];
+const wsay=t=>$('wmsg').textContent=t;
+$('backup').onclick=async()=>{
+  try{
+    wsay('جاري تجهيز النسخة…');const out={};
+    for(const c of ALL)out[c]=(await F.getDocsFromServer(F.collection(db,c))).docs.map(d=>({id:d.id,...d.data()}));
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(out)],{type:'application/json'}));a.download='tolba-backup.json';a.click();wsay('النسخة نزلت في التنزيلات');
+  }catch(e){wsay('النسخة متعملتش: '+(e.code||e.message))}
+};
+$('wipe').onclick=async()=>{
+  const u=auth.currentUser,pass=$('wpass').value;
+  if(!u||!pass||$('wword').value.trim()!='مسح')return wsay('اكتب باسورد المدير وكلمة مسح');
+  $('wipe').disabled=true;
+  try{
+    wsay('بتأكد من الباسورد…');
+    await A.reauthenticateWithCredential(u,A.EmailAuthProvider.credential(u.email,pass));
+    for(const c of ALL){
+      wsay('جاري المسح…');
+      const docs=(await F.getDocsFromServer(F.collection(db,c))).docs;
+      for(let i=0;i<docs.length;i+=10){const b=F.writeBatch(db);docs.slice(i,i+10).forEach(d=>b.delete(d.ref));await b.commit()}
+    }
+    wsay('✅ كل البيانات اتمسحت');$('wpass').value=$('wword').value='';
+  }catch(e){wsay(e.code=='auth/invalid-credential'||e.code=='auth/wrong-password'?'الباسورد غلط، مفيش حاجة اتمسحت':'المسح وقف: '+(e.code||e.message))}
+  $('wipe').disabled=false;
 };
 
 A.onAuthStateChanged(auth,async u=>{
