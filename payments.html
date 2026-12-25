@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>💵 دفعات السواقين</title>
+<style>body{padding:16px;margin:auto;max-width:560px}input,select,button{display:block;box-sizing:border-box;width:100%;margin:4px 0 8px}img{max-width:100%}#msg{color:#d64545;font-weight:700}</style>
+<script src="theme.js"></script>
+</head>
+<body>
+<a href="./">← الرئيسية</a>
+<h1>💵 دفعات السواقين</h1><p id="msg" role="alert">جاري التحميل…</p><div id="app" hidden><select id="driver"></select><input id="amount" type="number" placeholder="المبلغ"><select id="method"><option>نقدا</option><option>انستاباي</option><option>فودافون كاش</option></select><input id="date" type="date" placeholder=""><input id="note" type="text" placeholder="ملاحظة (اختياري)"><label>صورة التحويل أو الإيصال<input id="img" type="file" accept="image/*"></label><button class="go" id="save">سجّل الدفعة</button><h2>الدفعات</h2><div id="list"></div></div>
+<script type="module">
+const V='https://www.gstatic.com/firebasejs/10.12.2/firebase-';
+const {initializeApp}=await import(V+'app.js'),A=await import(V+'auth.js'),F=await import(V+'firestore.js');
+const config={apiKey:"AIzaSyBE39ieW7q6i0jE8IXMeawL6PrhDVDFDqk",authDomain:"tolba-413e4.firebaseapp.com",projectId:"tolba-413e4",appId:"1:361953386230:web:ac675452fddd4954c5d6d7"};
+const auth=A.getAuth(initializeApp(config)),db=F.getFirestore();
+const $=id=>document.getElementById(id),val=id=>$(id).value.trim();
+const esc=x=>String(x??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const say=t=>$('msg').textContent=t,fail=e=>say('حصلت مشكلة: '+(e.code||e.message));
+let drivers=[],pays=[];
+async function shrink(file){
+  const i=await createImageBitmap(file),k=Math.min(1,900/Math.max(i.width,i.height)),c=document.createElement('canvas');
+  c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);
+  return c.toDataURL('image/jpeg',.65);
+}
+function draw(){
+  const keep=$('driver').value;
+  $('driver').innerHTML='<option value="">اختار السواق</option>'+drivers.map(d=>`<option value="${d.id}">${esc(d.name)}</option>`).join('');
+  $('driver').value=keep;
+  const shown=pays.filter(p=>!keep||p.driverId==keep).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  $('list').innerHTML=shown.map(p=>`<div class="item"><b>${esc(drivers.find(d=>d.id==p.driverId)?.name)} · ${p.amount} ج</b><br>${esc(p.method)} · ${esc(p.date)}<br>${esc(p.note)}${p.img?`<details><summary>الصورة</summary><img src="${esc(p.img)}" alt="إيصال"></details>`:''}<button data-del="${p.id}">🗑️ مسح</button></div>`).join('')||'مفيش دفعات';
+}
+function start(){
+  const n=new Date();$('date').value=new Date(n-n.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+  F.onSnapshot(F.collection(db,'drivers'),s=>{drivers=s.docs.map(d=>({id:d.id,...d.data()}));draw()},fail);
+  F.onSnapshot(F.collection(db,'payments'),s=>{pays=s.docs.map(d=>({id:d.id,...d.data()}));draw()},fail);
+  $('driver').onchange=draw;
+  $('save').onclick=async()=>{
+    const driverId=val('driver'),amount=+val('amount'),file=$('img').files[0];
+    if(!driverId||!(amount>0))return say('اختار السواق واكتب المبلغ');
+    try{
+      const p={driverId,amount,method:val('method'),date:val('date'),note:val('note')};
+      if(file)p.img=await shrink(file);
+      F.addDoc(F.collection(db,'payments'),p).catch(fail);
+      say('✅ الدفعة اتسجلت');['amount','note','img'].forEach(k=>$(k).value='');
+    }catch(e){fail(e)}
+  };
+  $('list').onclick=e=>{const id=e.target.dataset.del;if(id&&confirm('تمسح الدفعة؟'))F.deleteDoc(F.doc(db,'payments',id)).catch(fail)};
+}
+A.onAuthStateChanged(auth,async u=>{
+  try{if(!u||!(await F.getDoc(F.doc(db,'admins',u.uid))).exists()){location.href='./';return}}catch(e){return fail(e)}
+  say('');$('app').hidden=false;start();
+});
+</script>
+</body>
+</html>

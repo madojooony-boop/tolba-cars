@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>➕ إضافة</title>
+<style>body{padding:16px;margin:auto;max-width:560px}input,select,button{display:block;box-sizing:border-box;width:100%;margin:4px 0 8px}img{max-width:100%}#msg{color:#d64545;font-weight:700}</style>
+<script src="theme.js"></script>
+</head>
+<body>
+<a href="./">← الرئيسية</a>
+<h1>➕ إضافة</h1><p id="msg" role="alert">جاري التحميل…</p><div id="app" hidden><details class="item"><summary>👤 سواق جديد</summary><input id="dname" type="text" placeholder="اسم السواق"><input id="dphone" type="tel" placeholder="موبايله"><input id="dpass" type="text" placeholder="كلمة سر (6 على الأقل)"><button class="go" id="addd">ضيف السواق</button></details><details class="item"><summary>🚗 عربية جديدة</summary><input id="plate" type="text" placeholder="رقم العربية"><input id="kind" type="text" placeholder="نوع العربية"><input id="model" type="text" placeholder="الموديل"><button class="go" id="addc">ضيف العربية</button></details><details class="item"><summary>📺 قناة جديدة</summary><input id="cname" type="text" placeholder="اسم القناة"><input id="contact" type="text" placeholder="المسؤول"><input id="cphone" type="tel" placeholder="الموبايل"><button class="go" id="addn">ضيف القناة</button></details><p>الصور والرخص من <a href="files.html">صفحة الإدارة</a>.</p></div>
+<script type="module">
+const V='https://www.gstatic.com/firebasejs/10.12.2/firebase-';
+const {initializeApp}=await import(V+'app.js'),A=await import(V+'auth.js'),F=await import(V+'firestore.js');
+const config={apiKey:"AIzaSyBE39ieW7q6i0jE8IXMeawL6PrhDVDFDqk",authDomain:"tolba-413e4.firebaseapp.com",projectId:"tolba-413e4",appId:"1:361953386230:web:ac675452fddd4954c5d6d7"};
+const auth=A.getAuth(initializeApp(config)),db=F.getFirestore();
+const $=id=>document.getElementById(id),val=id=>$(id).value.trim();
+const esc=x=>String(x??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const say=t=>$('msg').textContent=t,fail=e=>say('حصلت مشكلة: '+(e.code||e.message));
+const second=A.getAuth(initializeApp(config,'second'));
+const digits=x=>x.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\s/g,'');
+const clear=ids=>ids.forEach(k=>$(k).value='');
+function start(){
+  $('addd').onclick=async()=>{
+    const name=val('dname'),phone=val('dphone'),pass=val('dpass');
+    if(!name||!phone||pass.length<6)return say('اكتب الاسم والموبايل وكلمة سر 6 على الأقل');
+    try{
+      await A.setPersistence(second,A.inMemoryPersistence);
+      const {user}=await A.createUserWithEmailAndPassword(second,digits(phone)+'@tolba.app',pass);
+      await F.setDoc(F.doc(db,'drivers',user.uid),{name,phone});
+      await A.signOut(second);say('✅ اتضاف السواق');clear(['dname','dphone','dpass']);
+    }catch(e){fail(e)}
+  };
+  const add=(col,obj,need,ids)=>{
+    if(!need)return say('املا الاسم أو الرقم الأول');
+    F.addDoc(F.collection(db,col),obj).catch(fail);say('✅ اتضافت');clear(ids);
+  };
+  $('addc').onclick=()=>add('cars',{plate:val('plate'),kind:val('kind'),model:val('model')},val('plate'),['plate','kind','model']);
+  $('addn').onclick=()=>add('channels',{name:val('cname'),contact:val('contact'),phone:val('cphone')},val('cname'),['cname','contact','cphone']);
+}
+A.onAuthStateChanged(auth,async u=>{
+  try{if(!u||!(await F.getDoc(F.doc(db,'admins',u.uid))).exists()){location.href='./';return}}catch(e){return fail(e)}
+  say('');$('app').hidden=false;start();
+});
+</script>
+</body>
+</html>
