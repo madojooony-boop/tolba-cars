@@ -87,22 +87,29 @@ const push=(topic,text)=>fetch('https://ntfy.sh/'+topic+'?click='+encodeURICompo
 let cars=[],myCar='';
 const carName=id=>{const c=cars.find(c=>c.id==id);return c?[c.kind,c.model,c.plate].filter(Boolean).join(' · '):''};
 
-let geo=null,last=0,activeNo=0;
-function track(list){
-  if(owner)return;
-  const o=list.find(o=>o.st>0&&!done(o)),ref=F.doc(db,'locations',uid);
-  activeNo=o?.no||0;
-  if(o&&geo===null){
-    navigator.wakeLock?.request('screen').catch(()=>{});
-    geo=navigator.geolocation.watchPosition(p=>{
-      if(Date.now()-last<20000)return;
-      last=Date.now();
-      F.setDoc(ref,{lat:p.coords.latitude,lng:p.coords.longitude,no:activeNo,at:F.serverTimestamp()}).catch(fail);
-    },()=>say('شغّل اللوكيشن ووافق عليه عشان المشوار يظهر للمدير'),{enableHighAccuracy:true});
-  }
-  if(!o&&geo!==null){stopTrack();F.deleteDoc(ref).catch(()=>{})}
+let geo=null,beat=null,last=0,pos=null,active=null,online=false,locs=[];
+const locRef=()=>F.doc(db,'locations',uid);
+function send(moved){
+  if(!pos||(moved&&Date.now()-last<20000))return;
+  last=Date.now();
+  const {latitude:lat,longitude:lng}=pos.coords;
+  F.setDoc(locRef(),{lat,lng,no:active?.no||0,busy:!!active,online,at:F.serverTimestamp()}).catch(fail);
+  if(moved&&active)F.setDoc(F.doc(db,'tracks',active.id),{points:F.arrayUnion({a:lat,o:lng,t:Date.now()})},{merge:true}).catch(fail);
 }
-function stopTrack(){if(geo!==null)navigator.geolocation.clearWatch(geo);geo=null;last=0}
+function sync(){
+  if(owner)return;
+  const b=$('online');
+  if(b){b.textContent=online?'🟢 أنا أونلاين (اضغط للخروج)':'⚪ أنا أوفلاين (اضغط عشان تبقى متاح)';b.className=online?'go':''}
+  if(online||active){
+    if(geo!==null)return;
+    navigator.wakeLock?.request('screen').catch(()=>{});
+    geo=navigator.geolocation.watchPosition(p=>{pos=p;send(true)},()=>say('شغّل اللوكيشن ووافق عليه'),{enableHighAccuracy:true});
+    beat=setInterval(()=>send(false),60000);
+  }else{stopTrack();F.deleteDoc(locRef()).catch(()=>{})}
+}
+function track(list){if(owner)return;active=list.find(o=>o.st>0&&!done(o))||null;sync()}
+function stopTrack(){if(geo!==null)navigator.geolocation.clearWatch(geo);clearInterval(beat);geo=null;pos=null;last=0}
+const status=id=>{const l=locs.find(l=>l.id==id);if(!l||Date.now()-(l.at?.toMillis()||0)>300000)return '⚪ أوفلاين';return l.busy?'🔵 في مشوار':'🟢 متاح'};
 
 function login(){
   $('app').innerHTML=`<input id="u" placeholder="رقم الموبايل (أو إيميل المدير)" autocapitalize="off"><input id="pw" type="password" placeholder="كلمة السر"><button class="go" id="in">دخول</button>`;
@@ -112,7 +119,7 @@ function login(){
 function card(o){
   const name=drivers.find(d=>d.id==o.driverId)?.name||'';
   return `<div class="item"><b>أوردر ${o.no?'#'+o.no:''} · ${flow(o).name}</b><br><b>${flow(o).states[o.st]} · ${o.price+extra(o)} ج</b><br>${owner?'السواق: '+esc(name)+'<br>':''}الضيف: ${esc(o.guest)}<br>القناة: ${esc(o.channel)}${carName(o.carId)?'<br>العربية: '+esc(carName(o.carId)):''}<br>الفون: <a href="tel:${esc(o.phone)}">${esc(o.phone)}</a><br>العنوان: ${esc(place(o.address).text)}<br><a href="${esc(place(o.address).url)}" target="_blank" rel="noopener">📍 افتح اللوكيشن</a><br>الميعاد: ${esc(o.date)} ${esc(o.time)}${extra(o)?'<br>منها زيادة انتظار: '+extra(o)+' ج':''}
-  ${owner&&o.st==0?whatsapp(o):''}
+  ${owner&&o.st==0?whatsapp(o):''}${owner&&done(o)?`<a href="map.html?order=${o.id}">🗺️ مسار الرحلة</a>`:''}
   ${!owner&&!done(o)?`<button class="go" data-next="${o.id}">${flow(o).steps[o.st]}</button>`:''}${owner&&o.st==0?`<button data-del="${o.id}">إلغاء المشوار</button>`:''}</div>`;
 }
 
@@ -124,9 +131,9 @@ function draw(){
     $('pending').textContent=cars.filter(c=>c.by==uid&&c.approved===false).map(c=>'⏳ مستنية موافقة المدير: '+carName(c.id)).join(' ، ');
     $('mine').textContent='ليك '+due(uid)+' ج';return}
   const keep=$('driver').value;
-  $('driver').innerHTML='<option value="">اختار السواق</option>'+drivers.map(d=>`<option value="${d.id}">${esc(d.name)}</option>`).join('');
+  $('driver').innerHTML='<option value="">اختار السواق</option>'+drivers.map(d=>`<option value="${d.id}">${status(d.id).slice(0,2)} ${esc(d.name)}</option>`).join('');
   $('driver').value=keep;
-  $('bal').innerHTML=drivers.map(d=>`<div class="item"><b>${esc(d.name)}: ليه ${due(d.id)} ج</b></div>`).join('')||'ضيف أول سواق من تحت';
+  $('bal').innerHTML=drivers.map(d=>`<div class="item"><b>${status(d.id)} · ${esc(d.name)}: ليه ${due(d.id)} ج</b></div>`).join('')||'ضيف أول سواق من تحت';
 }
 
 function watch(ref,set){
@@ -143,12 +150,12 @@ function home(){
   <h2>حساب السواقين</h2><div id="bal"></div>
   <input id="amount" type="number" placeholder="دفعة أو سلفة للسواق المختار فوق"><button id="pay">سجّل الدفعة</button>
   <h2>ضيف سواق</h2><input id="dname" placeholder="اسم السواق"><input id="dphone" type="tel" placeholder="موبايله"><input id="dpass" placeholder="كلمة سر (6 على الأقل)"><button id="add">ضيف السواق</button>`
-  :`<h2 id="mine"></h2><p>📍 موقعك بيظهر للمدير أثناء المشوار بس، طول ما البرنامج مفتوح.</p><h2>عربيتي</h2><select id="car" aria-label="العربية"></select><p id="pending"></p>
+  :`<button id="online"></button><h2 id="mine"></h2><p>📍 موقعك بيظهر للمدير وانت أونلاين أو في مشوار، طول ما البرنامج مفتوح.</p><h2>عربيتي</h2><select id="car" aria-label="العربية"></select><p id="pending"></p>
   <details class="item"><summary>➕ عربيتي مش في القايمة</summary><input id="cplate" placeholder="رقم العربية"><input id="ckind" placeholder="نوع العربية"><input id="cmodel" placeholder="الموديل"><button id="addcar">ابعت للمدير</button></details>`)+`<h2>المشاوير</h2><div id="list"></div><button id="bell">🔔 فعّل التنبيهات</button><div class="item">قناة التنبيهات (ntfy):<br><b dir="ltr" style="overflow-wrap:anywhere">${owner?OWNER_TOPIC:'tolba-d-'+uid}</b><button id="copy">انسخ اسم القناة</button></div><button id="out">خروج</button>`;
 
   $('bell').onclick=async()=>{ring=new AudioContext();if(window.Notification)await Notification.requestPermission();notify('التنبيهات اشتغلت')};
   $('copy').onclick=()=>navigator.clipboard.writeText(owner?OWNER_TOPIC:'tolba-d-'+uid).then(()=>say('اتنسخ'));
-  $('out').onclick=()=>A.signOut(auth);
+  $('out').onclick=()=>{if(!owner){stopTrack();F.deleteDoc(locRef()).catch(()=>{})}A.signOut(auth)};
   $('list').onclick=e=>{
     const {next,del}=e.target.dataset;
     if(del&&confirm('تلغي المشوار؟'))F.deleteDoc(F.doc(db,'orders',del)).catch(fail);
@@ -170,6 +177,9 @@ function home(){
   watch(mine('payments'),x=>pays=x);
   watch(F.collection(db,'cars'),x=>cars=x);
   if(!owner){
+    try{online=localStorage.getItem('online_'+uid)=='1'}catch(e){}
+    $('online').onclick=()=>{online=!online;try{localStorage.setItem('online_'+uid,online?'1':'0')}catch(e){}sync();send(false)};
+    sync();
     $('car').onchange=()=>{myCar=val('car')};
     $('addcar').onclick=()=>{
       const c={plate:val('cplate'),kind:val('ckind'),model:val('cmodel'),approved:false,by:uid};
@@ -180,6 +190,8 @@ function home(){
     return;
   }
   watch(F.collection(db,'drivers'),x=>drivers=x);
+  watch(F.collection(db,'locations'),x=>locs=x);
+  const t=setInterval(draw,60000);stops.push(()=>clearInterval(t));
 
   $('type').onchange=()=>$('price').value=val('type')=='full'?675:'';
   $('send').onclick=()=>{
@@ -208,7 +220,7 @@ function home(){
 }
 
 A.onAuthStateChanged(auth,async user=>{
-  stops.forEach(s=>s());stops=[];stopTrack();seen=null;cars=[];myCar='';orders=[];pays=[];drivers=[];say('');
+  stops.forEach(s=>s());stops=[];stopTrack();online=false;active=null;locs=[];seen=null;cars=[];myCar='';orders=[];pays=[];drivers=[];say('');
   if(!user)return login();
   uid=user.uid;
   try{owner=(await F.getDoc(F.doc(db,'admins',uid))).exists()}catch(e){return fail(e)}

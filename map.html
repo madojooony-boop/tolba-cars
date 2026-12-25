@@ -27,8 +27,8 @@ function draw(){
   marks={};
   for(const l of locs){
     const ago=Math.round((Date.now()-(l.at?.toMillis()||Date.now()))/60000);
-    marks[l.id]=L.circleMarker([l.lat,l.lng],{radius:11,color:ago>3?'#888':'#d62828',fillOpacity:.8}).addTo(map)
-      .bindTooltip(`${esc(names[l.id]||'سواق')} · #${esc(l.no)}<br>${ago?'من '+ago+' دقيقة':'دلوقتي'}`,{permanent:true});
+    marks[l.id]=L.circleMarker([l.lat,l.lng],{radius:11,color:ago>5?'#888':l.busy?'#1d4ed8':'#15803d',fillOpacity:.8}).addTo(map)
+      .bindTooltip(`${esc(names[l.id]||'سواق')} ${l.busy?'· أوردر #'+esc(l.no):'· متاح'}<br>${ago?'من '+ago+' دقيقة':'دلوقتي'}`,{permanent:true});
   }
   msg.textContent=locs.length?'سواقين ظاهرين: '+locs.length:'مفيش سواق باعت موقعه دلوقتي';
   if(locs.length&&!fitted){fitted=true;map.fitBounds(locs.map(l=>[l.lat,l.lng]),{maxZoom:15,padding:[40,40]})}
@@ -36,6 +36,20 @@ function draw(){
 const fail=e=>msg.textContent='حصلت مشكلة: '+(e.code||e.message);
 A.onAuthStateChanged(auth,async u=>{
   try{if(!u||!(await F.getDoc(F.doc(db,'admins',u.uid))).exists()){location.href='./';return}}catch(e){return fail(e)}
+  const id=new URLSearchParams(location.search).get('order');
+  if(id){
+    try{
+      const p=(await F.getDoc(F.doc(db,'tracks',id))).data()?.points?.sort((a,b)=>a.t-b.t)||[];
+      if(!p.length){msg.textContent='مفيش مسار متسجل للرحلة دي';return}
+      const ll=p.map(x=>[x.a,x.o]),line=L.polyline(ll,{weight:5}).addTo(map);
+      L.circleMarker(ll[0],{color:'#15803d'}).addTo(map).bindTooltip('البداية',{permanent:true});
+      L.circleMarker(ll.at(-1),{color:'#d62828'}).addTo(map).bindTooltip('النهاية',{permanent:true});
+      map.fitBounds(line.getBounds(),{padding:[30,30]});
+      const km=ll.slice(1).reduce((s,x,i)=>s+map.distance(ll[i],x),0)/1000;
+      msg.textContent='المسافة التقريبية المتسجلة: '+km.toFixed(1)+' كم';
+    }catch(e){fail(e)}
+    return;
+  }
   F.onSnapshot(F.collection(db,'drivers'),s=>{s.forEach(d=>names[d.id]=d.data().name);draw()},fail);
   F.onSnapshot(F.collection(db,'locations'),s=>{locs=s.docs.map(d=>({id:d.id,...d.data({serverTimestamps:'estimate'})}));draw()},fail);
   setInterval(draw,60000);
