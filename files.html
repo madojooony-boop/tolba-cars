@@ -77,6 +77,12 @@ function accounts(){
     const pays=(data.payments||[]).filter(p=>p.driverId==d.id),paid=pays.reduce((s,p)=>s+(p.amount||0),0);
     return `<div class="item"><b>${esc(d.name)}</b><dl><dt>مشاوير الشهر</dt><dd>${m.length}</dd><dt>حساب الشهر</dt><dd>${total(m)} ج</dd><dt>إجمالي الشغل</dt><dd>${total(all)} ج</dd><dt>إجمالي المدفوع</dt><dd>${paid} ج</dd><dt>المتبقي له</dt><dd>${total(all)-paid} ج</dd></dl><details><summary>تفاصيل مشاوير الشهر</summary>${m.map(o=>`<p>#${o.no||''} · ${esc(o.date)} · ${esc(o.guest)} · ${total([o])} ج</p>`).join('')||'<p>مفيش</p>'}</details></div>`;
   }).join('');
+  const mo=(data.orders||[]).filter(o=>done(o)&&(o.date||'').startsWith(month));
+  const price=o=>(data.revenue||[]).find(x=>x.id==o.id)?.amount||0,priced=mo.filter(price);
+  const income=priced.reduce((s,o)=>s+price(o),0),cost=total(priced);
+  const service=(data.logs||[]).filter(l=>(l.date||'').startsWith(month)).reduce((s,l)=>s+(l.cost||0),0);
+  $('list').insertAdjacentHTML('beforeend',`<div class="item"><b>📈 أرباح الشهر</b><dl><dt>من العملاء</dt><dd>${income} ج</dd><dt>حساب السواقين</dt><dd>${cost} ج</dd><dt>صيانة</dt><dd>${service} ج</dd><dt>الصافي</dt><dd>${income-cost-service} ج</dd></dl>${mo.length>priced.length?`<p>⚠️ ${mo.length-priced.length} مشوار من غير سعر عميل</p>`:''}<details><summary>سعر العميل لكل مشوار</summary>${mo.map(o=>`<label>#${o.no||''} · ${esc(o.date)} · ${esc(o.guest)}<input type="number" min="0" data-rev="${o.id}" value="${price(o)||''}"></label>`).join('')}</details></div>`);
+  $('list').onchange=e=>{const id=e.target.dataset.rev;if(id)F.setDoc(F.doc(db,'revenue',id),{amount:+e.target.value}).catch(fail)};
   $('pdf').onclick=()=>{document.querySelectorAll('#list details').forEach(d=>d.open=true);print()};
   $('xls').onclick=()=>csv([['السواق','رقم الأوردر','التاريخ','الضيف','القناة','الحساب'],...(data.orders||[]).filter(o=>done(o)&&(o.date||'').startsWith(month)).map(o=>[data.drivers?.find(d=>d.id==o.driverId)?.name,o.no,o.date,o.guest,o.channel,total([o])])]);
   $('month').onchange=e=>{month=e.target.value;accounts()};
@@ -149,6 +155,7 @@ A.onAuthStateChanged(auth,async u=>{
     $('sec').innerHTML=Object.entries(S).map(([k,s])=>`<option value="${k}">${s.name}</option>`).join('');
   $('sec').insertAdjacentHTML('afterend','<div class="tabs" id="tabs">'+Object.entries(S).map(([k,s])=>`<button data-tab="${k}" aria-pressed="${k==cur}">${s.name}</button>`).join('')+'</div>');
   $('tabs').onclick=e=>{const k=e.target.dataset.tab;if(!k)return;cur=k;for(const b of $('tabs').children)b.setAttribute('aria-pressed',b.dataset.tab==k);say('');form();list()};
+  F.onSnapshot(F.collection(db,'revenue'),s=>{data.revenue=s.docs.map(d=>({id:d.id,...d.data()}));if(cur=='accounts')list()},fail);
   for(const c in S)if(c!='accounts')F.onSnapshot(F.collection(db,c),s=>{data[c]=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.date||'').localeCompare(a.date||''));if(c==cur||cur=='accounts')list();if(!edit&&!$('form').contains(document.activeElement))form()},fail);
 });
 </script>
