@@ -19,6 +19,7 @@ dt{opacity:.65}dd{margin:0;font-weight:700;overflow-wrap:anywhere}
 .photo{display:block;text-align:center;border-style:dashed!important;cursor:pointer}
 .photo img{margin:8px auto;border-radius:10px}.photo img:not([src]){display:none}
 .photo span{display:block;opacity:.65}
+@media print{body>a,h1,#msg,#tabs,#sec,#form,button,details.item:not(#list details),.tabs{display:none!important}}
 </style>
 <script src="theme.js"></script>
 </head>
@@ -38,8 +39,8 @@ const fail=e=>say('حصلت مشكلة: '+(e.code||e.message));
 // field: [key,label,type,options]
 const S={
 accounts:{name:'💰 حسابات السواقين',noAdd:true,fields:[]},
-drivers:{name:'ملفات السواقين',noAdd:true,fields:[['name','الاسم'],['phone','الموبايل']],photos:{face:'صورة السائق',license:'رخصة القيادة'}},
-cars:{name:'ملفات العربيات',fields:[['plate','رقم العربية'],['kind','نوع العربية'],['model','الموديل'],['driverId','السواق الحالي','ref','drivers'],['licenseEnd','انتهاء الرخصة','date']],photos:{car:'صورة العربية',license:'رخصة العربية'}},
+drivers:{name:'ملفات السواقين',noAdd:true,fields:[['name','الاسم'],['phone','الموبايل'],['licenseEnd','انتهاء رخصة القيادة','date']],photos:{face:'صورة السائق',license:'رخصة القيادة'}},
+cars:{name:'ملفات العربيات',fields:[['plate','رقم العربية'],['kind','نوع العربية'],['model','الموديل'],['driverId','السواق الحالي','ref','drivers'],['licenseEnd','انتهاء الرخصة','date'],['nextService','الصيانة الجاية عند كم','number']],photos:{car:'صورة العربية',license:'رخصة العربية'}},
 logs:{name:'الكيلومترات والصيانة',fields:[['carId','العربية','ref','cars'],['kind','نوع التسجيل','list',{km:'قراءة عداد',service:'صيانة'}],['date','التاريخ','date'],['km','قراءة العداد (كم)','number'],['note','تفاصيل الصيانة'],['cost','التكلفة','number']]},
 orders:{name:'تعديل الأوردرات',noAdd:true,fields:[['driverId','السواق','ref','drivers'],['carId','العربية','ref','cars'],['type','نوع المشوار','list',{full:'رايح جاي',go:'ذهاب فقط',back:'عودة فقط'}],['guest','الضيف'],['channel','القناة'],['phone','الفون'],['address','العنوان أو اللوكيشن'],['date','التاريخ','date'],['time','الساعة','time'],['price','حساب السواق','number']]},
 payments:{name:'الدفعات والسلف',fields:[['driverId','السواق','ref','drivers'],['amount','المبلغ','number']]}};
@@ -50,15 +51,34 @@ const show=(f,v)=>f[2]=='ref'||f[2]=='list'?options(f).find(o=>o[0]==v)?.[1]||''
 
 const thumbs={};
 let month=new Date().toISOString().slice(0,7);
+function alertsBox(){
+  const day=n=>new Date(Date.now()+n*864e5).toISOString().slice(0,10),today=day(0),soon=day(30),out=[];
+  const lic=(who,d)=>{if(d&&d<=soon)out.push(`${d<today?'🔴 انتهت':'🟡 قربت تنتهي'} رخصة ${who} (${d})`)};
+  (data.drivers||[]).forEach(d=>lic('السواق '+d.name,d.licenseEnd));
+  (data.cars||[]).forEach(c=>{
+    lic('العربية '+c.plate,c.licenseEnd);
+    const km=Math.max(0,...(data.logs||[]).filter(l=>l.carId==c.id).map(l=>l.km||0));
+    if(c.nextService&&km>=c.nextService-500)out.push(`🔧 صيانة العربية ${c.plate}: العداد ${km} والمطلوب عند ${c.nextService}`);
+  });
+  return out.length?`<div class="item"><b>تنبيهات</b>${out.map(x=>'<p>'+esc(x)+'</p>').join('')}</div>`:'';
+}
+function csv(rows){
+  const cell=v=>{let s=String(v??'');if(/^[=+\-@]/.test(s)&&typeof v!='number')s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(cell).join(',')).join('\r\n')],{type:'text/csv'}));
+  a.download='tolba-'+month+'.csv';a.click();
+}
 function accounts(){
   const extra=o=>o.waitStart&&o.waitEnd?Math.max(0,Math.floor((o.waitEnd.toMillis()-o.waitStart.toMillis())/36e5)-2)*50:0;
   const done=o=>o.st>=(o.type=='go'||o.type=='back'?3:5);
   const total=a=>a.reduce((s,o)=>s+(o.price||0)+extra(o),0);
-  $('list').innerHTML=`<label>الشهر<input type="month" id="month" value="${month}"></label>`+(data.drivers||[]).map(d=>{
+  $('list').innerHTML=alertsBox()+`<label>الشهر<input type="month" id="month" value="${month}"></label><button id="xls">⬇️ تقرير الشهر Excel</button><button id="pdf">🖨️ طباعة أو حفظ PDF</button>`+(data.drivers||[]).map(d=>{
     const all=(data.orders||[]).filter(o=>o.driverId==d.id&&done(o)),m=all.filter(o=>(o.date||'').startsWith(month));
     const pays=(data.payments||[]).filter(p=>p.driverId==d.id),paid=pays.reduce((s,p)=>s+(p.amount||0),0);
     return `<div class="item"><b>${esc(d.name)}</b><dl><dt>مشاوير الشهر</dt><dd>${m.length}</dd><dt>حساب الشهر</dt><dd>${total(m)} ج</dd><dt>إجمالي الشغل</dt><dd>${total(all)} ج</dd><dt>إجمالي المدفوع</dt><dd>${paid} ج</dd><dt>المتبقي له</dt><dd>${total(all)-paid} ج</dd></dl><details><summary>تفاصيل مشاوير الشهر</summary>${m.map(o=>`<p>#${o.no||''} · ${esc(o.date)} · ${esc(o.guest)} · ${total([o])} ج</p>`).join('')||'<p>مفيش</p>'}</details></div>`;
   }).join('');
+  $('pdf').onclick=()=>{document.querySelectorAll('#list details').forEach(d=>d.open=true);print()};
+  $('xls').onclick=()=>csv([['السواق','رقم الأوردر','التاريخ','الضيف','القناة','الحساب'],...(data.orders||[]).filter(o=>done(o)&&(o.date||'').startsWith(month)).map(o=>[data.drivers?.find(d=>d.id==o.driverId)?.name,o.no,o.date,o.guest,o.channel,total([o])])]);
   $('month').onchange=e=>{month=e.target.value;accounts()};
 }
 function list(){
