@@ -1,4 +1,4 @@
-name: Build APK
+lname: Build APK
 on: workflow_dispatch
 jobs:
   apk:
@@ -28,6 +28,10 @@ jobs:
           for p in ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION FOREGROUND_SERVICE FOREGROUND_SERVICE_LOCATION POST_NOTIFICATIONS; do
             sed -i "s|</manifest>|<uses-permission android:name=\"android.permission.$p\" />\n</manifest>|" $M
           done
+          mkdir assets
+          curl -fsSL https://madojooony-boop.github.io/tolba-cars/logo.png -o assets/logo.png
+          npm install -D @capacitor/assets@3
+          npx capacitor-assets generate --android --iconBackgroundColor '#121a23' --iconBackgroundColorDark '#121a23' --splashBackgroundColor '#121a23' --splashBackgroundColorDark '#121a23'
           npx cap sync android
           cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
