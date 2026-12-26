@@ -89,10 +89,26 @@ const carName=id=>{const c=cars.find(c=>c.id==id);return c?[c.kind,c.model,c.pla
 
 let channels=[],geo=null,beat=null,last=0,pos=null,active=null,online=false,locs=[];
 const locRef=()=>F.doc(db,'locations',uid);
+let BG=null,Http=null;
+if(window.Capacitor?.isNativePlatform?.()){
+  const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@capacitor/core@8.0.0/dist/capacitor.js';
+  s.onload=()=>{BG=capacitorExports.registerPlugin('BackgroundGeolocation');Http=capacitorExports.CapacitorHttp;if(uid)sync()};
+  document.head.append(s);
+}
+// كتابة الموقع من كود التطبيق نفسه عشان أندرويد ميوقفهاش في الخلفية
+async function nativeWrite(lat,lng,moved){
+  const base='projects/tolba-413e4/databases/(default)/documents',num=v=>({doubleValue:v}),now=[{fieldPath:'at',setToServerValue:'REQUEST_TIME'}];
+  const writes=[{update:{name:base+'/locations/'+uid,fields:{lat:num(lat),lng:num(lng),no:{integerValue:active?.no||0},busy:{booleanValue:!!active},online:{booleanValue:online}}},updateTransforms:now}];
+  if(moved&&active)writes.push({transform:{document:base+'/tracks/'+active.id,fieldTransforms:[{fieldPath:'points',appendMissingElements:{values:[{mapValue:{fields:{a:num(lat),o:num(lng),t:{integerValue:Date.now()}}}}]}}]}});
+  const token=await auth.currentUser.getIdToken();
+  const res=await Http.post({url:'https://firestore.googleapis.com/v1/'+base+':commit',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},data:{writes}});
+  if(res.status!=200)say('الموقع متبعتش: '+res.status);
+}
 function send(moved){
   if(!pos||(moved&&Date.now()-last<20000))return;
   last=Date.now();
   const {latitude:lat,longitude:lng}=pos.coords;
+  if(Http){nativeWrite(lat,lng,moved).catch(fail);return}
   F.setDoc(locRef(),{lat,lng,no:active?.no||0,busy:!!active,online,at:F.serverTimestamp()}).catch(fail);
   if(moved&&active)F.setDoc(F.doc(db,'tracks',active.id),{points:F.arrayUnion({a:lat,o:lng,t:Date.now()})},{merge:true}).catch(fail);
 }
@@ -102,13 +118,22 @@ function sync(){
   if(b){b.textContent=online?'🟢 أنا أونلاين (اضغط للخروج)':'⚪ أنا أوفلاين (اضغط عشان تبقى متاح)';b.className=online?'go':''}
   if(online||active){
     if(geo!==null)return;
-    navigator.wakeLock?.request('screen').catch(()=>{});
-    geo=navigator.geolocation.watchPosition(p=>{pos=p;send(true)},()=>say('شغّل اللوكيشن ووافق عليه'),{enableHighAccuracy:true});
+    if(window.Capacitor?.isNativePlatform?.()){
+      if(!BG)return;
+      geo=0;
+      BG.start({backgroundTitle:'Tolba Cars',backgroundMessage:'موقعك بيتبعت للمدير',requestPermissions:true,stale:false,distanceFilter:10},(l,err)=>{
+        if(err)return say('شغّل اللوكيشن ووافق عليه');
+        pos={coords:l};send(true);
+      });
+    }else{
+      navigator.wakeLock?.request('screen').catch(()=>{});
+      geo=navigator.geolocation.watchPosition(p=>{pos=p;send(true)},()=>say('شغّل اللوكيشن ووافق عليه'),{enableHighAccuracy:true});
+    }
     beat=setInterval(()=>send(false),60000);
   }else{stopTrack();F.deleteDoc(locRef()).catch(()=>{})}
 }
 function track(list){if(owner)return;active=list.find(o=>o.st>0&&!done(o))||null;sync()}
-function stopTrack(){if(geo!==null)navigator.geolocation.clearWatch(geo);clearInterval(beat);geo=null;pos=null;last=0}
+function stopTrack(){if(geo!==null){if(BG)BG.stop();else navigator.geolocation.clearWatch(geo)}clearInterval(beat);geo=null;pos=null;last=0}
 const status=id=>{const l=locs.find(l=>l.id==id);if(!l||Date.now()-(l.at?.toMillis()||0)>300000)return '⚪ أوفلاين';return l.busy?'🔵 في مشوار':'🟢 متاح'};
 
 function login(){
